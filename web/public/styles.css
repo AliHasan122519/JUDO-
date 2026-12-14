@@ -75,3 +75,10 @@ body.yt-full{overflow:hidden}
 .stagebar .dots{position:static;display:flex;gap:6px;justify-content:flex-end;flex:1}
 .stagebar .dot{background:var(--chip);color:var(--ink)}.stagebar .dot.on{background:var(--accent);color:var(--accent-ink)}
 .spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(255,255,255,.35);border-top-color:#fff;animation:rot 1s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
+
+/* real video is remote-controlled by the app: touches never reach the iframe, no close button, no text over the picture */
+.ytbox.auto iframe,.ytbox.auto .ytframe iframe{pointer-events:none}
+.ytbox.auto [data-m=close]{display:none}
+.ytbox .ytframe{aspect-ratio:16/9;width:100%}
+.ytbox .ytframe iframe{width:100%;height:100%;display:block;border:0}
+body.real-video .legend{display:none}

@@ -41,10 +41,17 @@ export class AudioEngine {
     const c = this.ctx, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = c.createGain(); this._env(g, t, 0.005, dur, peak); o.connect(g); g.connect(this.bus.fx); o.start(t); o.stop(t + dur + 0.05);
   }
-  whoosh() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.38, 'bandpass', 350, 2600, 0.5, 0.08); }
-  thud() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 130, 42, 0.3, 0.9); this._noise(t, 0.18, 'lowpass', 900, 120, 0.55, 0.004); }
-  slap() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.09, 'highpass', 1800, 4000, 0.5, 0.002); this._tone(t, 160, 70, 0.14, 0.4); }
-  ding() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 880, 880, 0.7, 0.35); this._tone(t + 0.04, 1320, 1320, 0.55, 0.22); this._tone(t + 0.08, 1760, 1760, 0.4, 0.12); }
+  // Real sound effects (CC0, SFXMint) override the synthesized ones when the files exist in audio/sfx/ (thud, whoosh, slap, ding, cheer .mp3)
+  preloadSfx() {
+    if (this._sfxP) return this._sfxP; this.sfx = {};
+    this._sfxP = Promise.all(['thud', 'whoosh', 'slap', 'ding', 'cheer'].map(async (k) => { try { const b = await this.load(`audio/sfx/${k}.mp3`); if (b) this.sfx[k] = b; } catch (e) { } }));
+    return this._sfxP;
+  }
+  _sample(k, gain = 0.9) { const b = this.sfx && this.sfx[k]; if (!b || !this.ensure()) return false; this.play(b, { bus: 'fx', gain }); return true; }
+  whoosh() { if (this._sample('whoosh')) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.38, 'bandpass', 350, 2600, 0.5, 0.08); }
+  thud() { if (this._sample('thud', 1)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 130, 42, 0.3, 0.9); this._noise(t, 0.18, 'lowpass', 900, 120, 0.55, 0.004); }
+  slap() { if (this._sample('slap')) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.09, 'highpass', 1800, 4000, 0.5, 0.002); this._tone(t, 160, 70, 0.14, 0.4); }
+  ding() { if (this._sample('ding', 0.8)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 880, 880, 0.7, 0.35); this._tone(t + 0.04, 1320, 1320, 0.55, 0.22); this._tone(t + 0.08, 1760, 1760, 0.4, 0.12); }
   click() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 1400, 900, 0.05, 0.2); }
 
   // ---- calm wordless vocal pad ("aaah" choir): detuned saws through vowel formants, slow swells ----

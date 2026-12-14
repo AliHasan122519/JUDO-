@@ -7,9 +7,11 @@ import { YtBox } from './ytplayer.js';
 
 const $app = document.getElementById('app');
 const KEY = 'judo.settings', DONE = 'judo.done';
-const DEF = { theme: 'auto', narr: 'short', commentary: true, fx: true, music: true, markers: true, labels: true, autoplay: true, voice: true };
+const DEF = { theme: 'auto' };
+// Everything else is automatic (no user options): short Arabic narration, effects, calm ambience, hand/foot markers, autoplay.
+const FIXED = { narr: 'short', commentary: true, fx: true, music: true, markers: true, labels: false, autoplay: true, voice: true };
 const load = (k, d) => { try { return Object.assign(Array.isArray(d) ? [] : {}, d, JSON.parse(localStorage.getItem(k) || 'null') || (Array.isArray(d) ? [] : {})); } catch (e) { return d; } };
-let settings = load(KEY, DEF); let done = new Set(JSON.parse(localStorage.getItem(DONE) || '[]'));
+let settings = Object.assign(load(KEY, DEF), FIXED); let done = new Set(JSON.parse(localStorage.getItem(DONE) || '[]'));
 const save = () => { localStorage.setItem(KEY, JSON.stringify(settings)); localStorage.setItem(DONE, JSON.stringify([...done])); };
 const byBelt = (b) => TECHS.filter((t) => t.belt === b);
 const byId = Object.fromEntries(TECHS.map((t) => [t.id, t]));
@@ -53,7 +55,7 @@ const go = (h) => { location.hash = h; };
 window.addEventListener('hashchange', render);
 
 let ybox = null;
-function leaveTech() { if (ybox) { ybox.destroy(); ybox = null; } document.body.classList.remove('yt-full'); cancelAnimationFrame(raf); raf = 0; if (player) player.stop(); audio.ambient(false); audio.stopVoice(); cur = null; }
+function leaveTech() { if (ybox) { ybox.destroy(); ybox = null; } document.body.classList.remove('yt-full', 'real-video'); currentVid = null; cancelAnimationFrame(raf); raf = 0; if (player) player.stop(); audio.ambient(false); audio.stopVoice(); cur = null; }
 
 function render() {
   const r = route(); leaveTech();
@@ -69,10 +71,10 @@ function wire(root) { root.querySelectorAll('[data-go]').forEach((b) => b.addEve
 function screenHome() {
   const next = TECHS.find((t) => !done.has(t.id)) || TECHS[0];
   $app.innerHTML = `<main class="screen">${bar('جودو')}
-  <div class="hero"><b>Judo</b><span>${AR_NUM(TECHS.length)} حركة مرتبة حسب الأحزمة، بشرح صوتي عربي وفيديو بأربع سرعات.</span></div>
+  <div class="hero"><b>Judo</b><span>${AR_NUM(TECHS.length)} حركة مرتبة حسب الأحزمة، بشرح صوتي عربي، وفيديو حقيقي من يوتيوب بسرعة تلقائية تبطؤ عند الحركة المهمّة.</span></div>
   <button class="belt" data-go="#/tech/${next.id}" aria-label="تابع التعلّم: ${esc(next.ar)}"><span class="num">▶</span><span class="t"><b>تابع التعلّم</b><small>${esc(next.ar)}</small></span></button>
   <ul class="list">${BELTS.map((b) => { const l = byBelt(b.id), d = l.filter((t) => done.has(t.id)).length; return `<li><button class="belt" data-go="#/belt/${b.id}" aria-label="${b.ar}، ${AR_NUM(l.length)} حركة، أنجزت ${AR_NUM(d)}"><span class="beltbar" style="background:${b.color}"></span><span class="t"><b>${b.ar}</b><small>${AR_NUM(l.length)} حركة</small></span><span class="pill">${AR_NUM(d)}/${AR_NUM(l.length)}</span></button></li>`; }).join('')}</ul>
-  <p class="note">الصوت يعمل وحده، فيمكن استخدام التطبيق دون النظر إلى الشاشة. الفيديوهات رسوم ثلاثية الأبعاد مولّدة داخل التطبيق.</p></main>`;
+  <p class="note">الصوت يعمل وحده، فيمكن استخدام التطبيق دون النظر إلى الشاشة. عند عدم توفر فيديو موثوق تُعرض رسوم ثلاثية الأبعاد مولّدة داخل التطبيق.</p></main>`;
   wire($app); window.scrollTo(0, 0);
 }
 function screenBelt(id) {
@@ -81,64 +83,97 @@ function screenBelt(id) {
   wire($app); window.scrollTo(0, 0);
 }
 
-const SW = (id, label, on) => `<div class="row"><span id="l_${id}">${label}</span><button class="sw" role="switch" aria-labelledby="l_${id}" aria-checked="${on}" data-sw="${id}"></button></div>`;
 const SEG = (id, label, opts, val) => `<div class="row"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button aria-pressed="${val === v}" data-seg="${id}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
 function screenSettings() {
   $app.innerHTML = `<main class="screen"><div class="bar"><button class="ibtn" data-back aria-label="رجوع">›</button><h1>الإعدادات</h1></div><div class="sect">
-  ${SEG('theme', 'المظهر', [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']], settings.theme)}
-  ${SEG('narr', 'الشرح', [['short', 'مختصر'], ['long', 'مفصّل']], settings.narr)}
-  ${SW('voice', 'صوت الشرح العربي المسجّل', settings.voice)}
-  ${SW('commentary', 'المعلّق الحماسي', settings.commentary)}
-  ${SW('fx', 'المؤثرات الصوتية', settings.fx)}
-  ${SW('music', 'أجواء هادئة (آهات)', settings.music)}
-  ${SW('markers', 'دوائر اليد (أحمر) والقدم (أصفر)', settings.markers)}
-  ${SW('autoplay', 'تشغيل تلقائي عند فتح الحركة', settings.autoplay)}</div>
-  <p class="note">الشرح المسجّل بصوت ElevenLabs متوفر لحركات محددة؛ بقية الحركات تُقرأ بصوت الجهاز العربي (تحتاج حزمة صوت عربية مثبتة في إعدادات النطق). الصيغة «مفصّل» متوفرة حاليًا للحزام الأبيض.</p>
-  <p class="note">الخط: Cairo (رخصة OFL). الرسوم والمؤثرات مولّدة داخل التطبيق.</p></main>`;
+  ${SEG('theme', 'المظهر', [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']], settings.theme)}</div>
+  <p class="note">كل شيء آخر تلقائي: يختار التطبيق سرعة الفيديو بحسب كلام الشرح (أبطأ عند تحديد منطقة من الجسم، وأبطأ ما يمكن عند الرمي)، ويشغّل الشرح العربي والمؤثرات والأجواء الهادئة وعلامات اليد (أحمر) والقدم (أصفر) دون أي خيارات.</p>
+  <p class="note">الفيديوهات تُعرض عبر مشغّل يوتيوب الرسمي بلا صوت، ولا يُنزَّل أي فيديو ولا يُعاد رفعه. الخط: Cairo (رخصة OFL). المؤثرات: SFXMint (CC0) ومؤثرات مولّدة داخل التطبيق.</p></main>`;
   $app.querySelector('[data-back]').onclick = () => history.back();
-  $app.querySelectorAll('[data-sw]').forEach((b) => b.onclick = () => { const k = b.dataset.sw; settings[k] = !settings[k]; b.setAttribute('aria-checked', settings[k]); save(); });
   $app.querySelectorAll('[data-seg]').forEach((b) => b.onclick = () => { settings[b.dataset.seg] = b.dataset.v; save(); applyTheme(); screenSettings(); });
 }
 
-// ---- technique screen ----
-const PASS_AR = ['سريع', 'بطيء', 'أبطأ', 'الأبطأ'];
+// ---- technique screen: real video (official YouTube player, silent) driven automatically; 3D animation only as fallback ----
 function screenTech(t) {
-  ensureStage(); cur = t;
-  const l = byBelt(t.belt), i = l.indexOf(t), prev = l[i - 1], next = l[i + 1];
+  ensureStage(); cur = t; lastRes = null;
+  const l = byBelt(t.belt), i = l.indexOf(t), next = l[i + 1], prev = l[i - 1];
   const belt = BELTS.find((b) => b.id === t.belt);
   $app.innerHTML = `<main class="screen">${bar(esc(t.ar), '#/belt/' + t.belt)}
+  <div class="ytbox" id="ytbox" hidden></div>
   <div class="stage" id="stage"><div class="loading" id="ld" role="status" aria-label="جارٍ التحضير"><span class="spin"></span></div></div>
-  <div class="stagebar"><span class="sp" id="sp" aria-hidden="true"></span><div class="dots" id="dots">${PASS_AR.map((p, k) => `<button class="dot" data-pass="${k}" aria-label="المرحلة ${AR_NUM(k + 1)}: ${p}">${p}</button>`).join('')}</div></div>
+  <div class="stagebar"><span class="sp" id="sp" aria-live="off"></span></div>
   <div class="prog" aria-hidden="true"><i id="pg"></i></div>
   <div class="cap" id="cap" aria-hidden="true"></div>
   <div class="legend" aria-hidden="true"><span><i style="border-color:var(--red)"></i>اليد</span><span><i style="border-color:var(--yellow)"></i>القدم</span></div>
   <div class="ctl"><button class="ibtn" id="rs" aria-label="إعادة من البداية">↺</button><button class="ibtn play" id="pl" aria-label="تشغيل">▶</button><button class="ibtn" id="nx" aria-label="الحركة التالية" ${next ? '' : 'disabled'}>⏭</button></div>
   <div class="sect"><h2>${esc(t.jp)} — ${belt.ar}، الحركة ${AR_NUM(i + 1)} من ${AR_NUM(l.length)}</h2><ol>${t.narr.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
-  <section class="sect" id="vsec" aria-labelledby="vh"><h2 id="vh">فيديوهات تعليمية من يوتيوب</h2><div class="ytbox" id="ytbox" hidden></div><div id="vlist" class="vlist" aria-live="polite"><p class="note">جارٍ تحميل الفيديوهات…</p></div></section>
+  <section class="sect" id="vsec" aria-labelledby="vh"><h2 id="vh">فيديوهات تعليمية من يوتيوب</h2><div id="vlist" class="vlist" aria-live="polite"><p class="note">جارٍ تحميل الفيديوهات…</p></div></section>
   <div class="nav">${prev ? `<button data-go="#/tech/${prev.id}">‹ ${esc(prev.ar.split(' — ')[0])}</button>` : '<span style="flex:1"></span>'}${next ? `<button data-go="#/tech/${next.id}">${esc(next.ar.split(' — ')[0])} ›</button>` : ''}</div></main>`;
   wire($app); window.scrollTo(0, 0);
   const host = $app.querySelector('#stage'); host.prepend(stage.canvas); stage.setTechnique(t); stage.resize(); applyTheme();
-  player.video = null;
+  player.video = null; player.setDriver(null);
+  ybox = new YtBox($app.querySelector('#ytbox'), {
+    onError: (id, code) => { if (typeof code !== 'number') return; markBad(id); if (id === currentVid) onVideoFailed(t, id); },
+    onClose: () => { },
+  });
   const vm = videoMap[t.id];
   if (vm && vm.file) { const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.setAttribute('aria-hidden', 'true'); el.src = 'videos/' + vm.file; el.style.cssText = 'position:absolute;inset:0'; host.insertBefore(el, host.firstChild.nextSibling); stage.canvas.style.visibility = 'hidden'; player.video = { el, start: vm.start || 0, end: vm.end || 1e9 }; }
   else stage.canvas.style.visibility = '';
   const $pl = $app.querySelector('#pl');
   $pl.onclick = () => { audio.ensure(); if (player.playing) player.pause(); else { startAmbient(); player.play(); } syncBtn(); };
-  $app.querySelector('#rs').onclick = () => { audio.ensure(); player.stop(); prepare(true); };
+  $app.querySelector('#rs').onclick = () => { audio.ensure(); player.stop(); player.restartState(); startAmbient(); player.play(); syncBtn(); };
   $app.querySelector('#nx').onclick = () => next && go('#/tech/' + next.id);
-  $app.querySelectorAll('[data-pass]').forEach((b) => b.onclick = () => { audio.ensure(); if (!player.playing) { startAmbient(); player.playing = true; player.audio.resume(); } player.seekPass(+b.dataset.pass); syncBtn(); });
   prepare(settings.autoplay);
-  loadVideos(t);
 }
 const startAmbient = () => { if (settings.music) audio.ambient(true); };
+let lastRes = null, currentVid = null;
 async function prepare(play) {
   const t = cur; const ld = document.getElementById('ld');
-  const plan = await player.load(t, settings);
+  audio.preloadSfx();
+  const [plan, res] = await Promise.all([player.load(t, settings), player.video ? Promise.resolve({ state: 'ok', rows: [] }) : fetchVideos(t.id)]);
   if (!plan || cur !== t) return;
+  lastRes = res;
+  if (!player.video) await useVideo(t, 0);
+  if (cur !== t) return;
+  renderVideos(t);
   if (ld) ld.remove();
   last = performance.now(); loop();
   if (play) { startAmbient(); await player.play(); }
   syncBtn();
+}
+const usable = () => ((lastRes && lastRes.rows) || []).filter((r) => notBad(r.video_id));
+function showMode(video) {
+  const st = document.getElementById('stage'), yb = document.getElementById('ytbox'); if (!st || !yb) return;
+  st.hidden = !!video; yb.hidden = !video; document.body.classList.toggle('real-video', !!video);
+}
+// Try the stored videos in rank order until one opens in the official player; otherwise fall back to the 3D animation.
+async function useVideo(t, from = 0, only = false) {
+  const rows = usable();
+  for (let i = from; i < rows.length; i++) {
+    if (cur !== t) return false;
+    const r = rows[i];
+    const ok = await ybox.open(r.video_id, { start: r.start_s || 0, end: r.end_s || 0, muted: true, auto: true });
+    if (cur !== t) return false;
+    if (ok) { currentVid = r.video_id; player.setDriver(ybox.driver); showMode(true); return true; }
+    if (only) break;
+  }
+  currentVid = null; player.setDriver(null); try { ybox.close(); } catch (e) { } showMode(false); return false;
+}
+// a video that fails while the player is up is hidden and the next one is used automatically
+async function onVideoFailed(t, id) {
+  if (cur !== t) return; markBad(id); toast('هذا الفيديو غير متاح، تم استبداله تلقائيًا');
+  const was = player.playing; player.stop(); player.restartState();
+  await useVideo(t, 0); if (cur !== t) return; renderVideos(t);
+  if (was) { startAmbient(); await player.play(); } syncBtn();
+}
+async function switchTo(t, id) {
+  const idx = usable().findIndex((r) => r.video_id === id); if (idx < 0) return;
+  audio.ensure(); player.stop(); player.restartState();
+  const ok = await useVideo(t, idx, true);
+  if (!ok && cur === t) { toast('هذا الفيديو غير متاح، تم إخفاؤه'); markBad(id); await useVideo(t, 0); }
+  if (cur !== t) return; renderVideos(t);
+  startAmbient(); await player.play(); syncBtn();
+  document.getElementById('ytbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function syncBtn() { const b = document.getElementById('pl'); if (!b) return; b.textContent = player.playing ? '❚❚' : '▶'; b.setAttribute('aria-label', player.playing ? 'إيقاف مؤقت' : 'تشغيل'); }
 function onPlayerState(s) {
@@ -158,41 +193,26 @@ function loop() {
   };
   raf = requestAnimationFrame(step);
 }
-let lastPass = -2;
 function paint(info) {
-  const sp = document.getElementById('sp'); if (sp) sp.textContent = info.speed ? `×${info.speed.toFixed(info.speed < 1 ? 2 : 1)}  ${info.passName}` : '';
+  const sp = document.getElementById('sp'); if (sp) { const x = info.speed ? `×${info.speed.toFixed(info.speed < 1 ? 2 : 1)}  ${info.passName}` : ''; if (sp.textContent !== x) sp.textContent = x; }
   const cap = document.getElementById('cap'); if (cap && cap.textContent !== info.text) cap.textContent = info.text;
   const pg = document.getElementById('pg'); if (pg) pg.style.width = (100 * info.t / info.total) + '%';
-  if (info.pass !== lastPass) { lastPass = info.pass; document.querySelectorAll('.dot').forEach((d, k) => d.classList.toggle('on', k === info.pass)); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && player && player.playing) { player.pause(); syncBtn(); } });
 
-// ---- YouTube library (server-curated; official embedded player only) ----
-async function loadVideos(t) {
-  const list = document.getElementById('vlist'), box = document.getElementById('ytbox'); if (!list) return;
-  ybox = new YtBox(box, {
-    onPlay: () => { if (player && player.playing) { player.pause(); syncBtn(); } },
-    onError: (id, code) => { if (code === 'offline') { toast('يحتاج تشغيل الفيديو إلى اتصال بالإنترنت'); return; } markBad(id); toast('هذا الفيديو غير متاح، تم إخفاؤه'); ybox.close(); renderVideos(t, lastRes); },
-    onEnded: () => { },
-  });
-  const res = await fetchVideos(t.id); if (cur !== t) return; lastRes = res; renderVideos(t, res);
-}
-let lastRes = null;
-function renderVideos(t, res) {
+// ---- the stored list (server-curated top 5) ----
+function renderVideos(t) {
   const list = document.getElementById('vlist'); if (!list || cur !== t) return;
+  const res = lastRes || { state: 'offline', rows: [] };
   const MSG = {
-    unconfigured: 'مكتبة الفيديو غير مفعّلة بعد.',
-    offline: 'تعذّر تحميل الفيديوهات. تحقق من الاتصال بالإنترنت.',
-    empty: 'لا يتوفر فيديو تعليمي موثوق لهذه الحركة حاليًا. تُحدَّث المكتبة تلقائيًا كل 24 ساعة.',
+    unconfigured: 'مكتبة الفيديو غير مفعّلة بعد. تُعرض رسوم ثلاثية الأبعاد بدلًا منها.',
+    offline: 'تعذّر تحميل الفيديوهات. تحقق من الاتصال بالإنترنت. تُعرض رسوم ثلاثية الأبعاد بدلًا منها.',
+    empty: 'لا يتوفر فيديو تعليمي موثوق لهذه الحركة حاليًا، فتُعرض رسوم ثلاثية الأبعاد. تُحدَّث المكتبة تلقائيًا كل ٢٤ ساعة.',
   };
-  const rows = (res.rows || []).filter((r) => notBad(r.video_id));
-  if (!rows.length) { list.innerHTML = `<p class="note">${res.state === 'ok' ? MSG.empty : (MSG[res.state] || MSG.empty)}</p>${res.state === 'offline' ? '<button class="btn" id="vretry">إعادة المحاولة</button>' : ''}`; const rb = document.getElementById('vretry'); if (rb) rb.onclick = () => loadVideos(t); return; }
-  list.innerHTML = rows.map((r) => `<button class="vcard" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)} · ${fmtDur(r.duration_s)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
-  list.querySelectorAll('.vcard').forEach((b) => b.onclick = async () => {
-    if (player && player.playing) { player.pause(); syncBtn(); } audio.ambient(false);
-    list.querySelectorAll('.vcard').forEach((x) => x.classList.toggle('on', x === b));
-    const ok = await ybox.open(b.dataset.v); if (ok) document.getElementById('ytbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
+  const rows = usable();
+  if (!rows.length) { list.innerHTML = `<p class="note">${res.state === 'ok' ? MSG.empty : (MSG[res.state] || MSG.empty)}</p>${res.state === 'offline' ? '<button class="btn" id="vretry">إعادة المحاولة</button>' : ''}`; const rb = document.getElementById('vretry'); if (rb) rb.onclick = async () => { list.innerHTML = '<p class="note">جارٍ تحميل الفيديوهات…</p>'; lastRes = await fetchVideos(t.id); if (cur !== t) return; await useVideo(t, 0); renderVideos(t); }; return; }
+  list.innerHTML = rows.map((r) => `<button class="vcard${r.video_id === currentVid ? ' on' : ''}" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)} · ${fmtDur(r.duration_s)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
+  list.querySelectorAll('.vcard').forEach((b) => b.onclick = () => switchTo(t, b.dataset.v));
 }
 let toastT = 0;
 function toast(msg) { let d = document.getElementById('toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); } d.textContent = msg; d.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => d.classList.remove('on'), 3500); }

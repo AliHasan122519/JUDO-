@@ -40,9 +40,9 @@ export function buildQueries(t) {
   const q = [];
   const jp = [t.ro, t.kanji, (t.en || [])[0], 'judo'].filter(Boolean).join(' ');
   q.push({ q: jp, lang: 'en' });
-  if (t.kanji) q.push({ q: `${t.kanji} 柔道 解説`, lang: 'ja', optional: true });
+  if (t.kanji) q.push({ q: `${t.kanji} \u67d4\u9053 \u89e3\u8aac`, lang: 'ja', optional: true });
   const ar = (t.ar || [])[0];
-  if (ar) q.push({ q: `${ar} جودو شرح`, lang: 'ar' });
+  if (ar) q.push({ q: `${ar} \u062c\u0648\u062f\u0648 \u0634\u0631\u062d`, lang: 'ar' });
   return q;
 }
 

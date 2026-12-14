@@ -24,21 +24,46 @@ export class YtBox {
     if (m === 'full' && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { });
     if (m !== 'full' && screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) { }
   }
-  async open(videoId) {
-    this.host.hidden = false; this.setMode(this.mode === 'mini' ? 'mini' : 'inline');
-    let YT; try { YT = await loadApi(); } catch (e) { this.cb.onError && this.cb.onError(videoId, 'offline'); return false; }
-    this.current = videoId;
-    if (this.player) { this.player.loadVideoById(videoId); return true; }
-    this.player = new YT.Player('ytmount', {
-      videoId, host: 'https://www.youtube.com',
-      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 1, origin: location.origin, hl: 'ar', cc_lang_pref: 'ar' },
-      events: {
-        onReady: (e) => e.target.playVideo(), onStateChange: (e) => { if (e.data === 1) this.cb.onPlay && this.cb.onPlay(); if (e.data === 0) this.cb.onEnded && this.cb.onEnded(); },
-        onError: (e) => this.cb.onError && this.cb.onError(this.current, e.data),
-      },
+  // Opens a video in the official player. Resolves true when it is ready to play, false when it cannot be shown (error / offline / timeout).
+  // opts: {start, end, muted, auto}: auto = remote-controlled by the app (no YouTube controls, silent, touches do not reach the iframe)
+  open(videoId, opts = {}) {
+    this.host.hidden = false; this.host.classList.toggle('auto', !!opts.auto); this.setMode(this.mode === 'mini' ? 'mini' : 'inline');
+    this.opts = opts; this.current = videoId; this.ready = false;
+    return new Promise(async (resolve) => {
+      let YT; try { YT = await loadApi(); } catch (e) { this.cb.onError && this.cb.onError(videoId, 'offline'); return resolve(false); }
+      let settled = false; const done = (ok, code) => { if (settled) return; settled = true; clearTimeout(tm); if (!ok) this.cb.onError && this.cb.onError(videoId, code); resolve(ok); };
+      const tm = setTimeout(() => done(false, 'timeout'), 15000);
+      this._settle = done;
+      const start = Math.max(0, opts.start || 0);
+      if (this.player && this.player.loadVideoById) {
+        this.player.cueVideoById({ videoId, startSeconds: start });
+        this.ready = true; return done(true);
+      }
+      this.player = new YT.Player('ytmount', {
+        videoId, host: 'https://www.youtube.com',
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: opts.auto ? 0 : 1, origin: location.origin, hl: 'ar', cc_lang_pref: 'ar', start,
+          controls: opts.auto ? 0 : 1, disablekb: opts.auto ? 1 : 0, iv_load_policy: 3, cc_load_policy: 0, mute: opts.muted ? 1 : 0 },
+        events: {
+          onReady: (e) => { this.ready = true; if (opts.muted) e.target.mute(); if (!opts.auto) e.target.playVideo(); done(true); },
+          onStateChange: (e) => { if (e.data === 1) this.cb.onPlay && this.cb.onPlay(); if (e.data === 0) this.cb.onEnded && this.cb.onEnded(); },
+          onError: (e) => { if (!settled) done(false, e.data); else this.cb.onError && this.cb.onError(this.current, e.data); },
+        },
+      });
     });
-    return true;
   }
-  close() { try { this.player && this.player.destroy(); } catch (e) { } this.player = null; this.setMode('inline'); this.host.hidden = true; const m = document.createElement('div'); m.id = 'ytmount'; this.host.querySelector('.ytframe').replaceChildren(m); this.cb.onClose && this.cb.onClose(); }
+  // ---- remote control used by the Player (the app decides speed and position; the video stays silent) ----
+  get driver() {
+    const pl = () => this.player; const ok = () => pl() && this.ready;
+    return {
+      play: () => { try { ok() && pl().playVideo(); } catch (e) { } },
+      pause: () => { try { ok() && pl().pauseVideo(); } catch (e) { } },
+      seek: (t) => { try { ok() && pl().seekTo(t, true); } catch (e) { } },
+      time: () => { try { return ok() ? pl().getCurrentTime() : 0; } catch (e) { return 0; } },
+      setRate: (r) => { try { if (!ok()) return 1; const av = pl().getAvailablePlaybackRates ? pl().getAvailablePlaybackRates() : []; const x = av && av.length ? av.reduce((b, v) => (Math.abs(v - r) < Math.abs(b - r) ? v : b), av[0]) : r; pl().setPlaybackRate(x); return x; } catch (e) { return 1; } },
+      mute: () => { try { ok() && pl().mute(); } catch (e) { } },
+      segment: () => ({ start: this.opts ? this.opts.start || 0 : 0, end: this.opts ? this.opts.end || 0 : 0 }),
+    };
+  }
+  close() { try { this.player && this.player.destroy(); } catch (e) { } this.player = null; this.ready = false; this.setMode('inline'); this.host.hidden = true; const m = document.createElement('div'); m.id = 'ytmount'; this.host.querySelector('.ytframe').replaceChildren(m); this.cb.onClose && this.cb.onClose(); }
   destroy() { this.close(); }
 }

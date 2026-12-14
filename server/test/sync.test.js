@@ -133,3 +133,14 @@ test('engine: daily budget limits searches and the next day continues', async ()
   await runSync({ repo, yt, now: new Date(NOW.getTime() + 25 * 3600e3), cfg: { dailyBudget: 450 } });
   assert.ok(repo.s.techniques.filter((t) => t.last_searched_at).length > done1);
 });
+
+test('automatic cut: chapters in the description select the technique segment', async () => {
+  const { findSegment, parseChapters } = await import('../supabase/functions/youtube-sync/score.js');
+  const desc = '0:00 Intro\n0:45 Seoi-nage\n2:10 O-goshi (大腰)\n3:30 Harai-goshi\nSubscribe!';
+  assert.equal(parseChapters(desc).length, 4);
+  assert.deepEqual(findSegment(T.og, desc, 600), { start_s: 130, end_s: 210 });
+  assert.equal(findSegment(T.og, 'no chapters here', 600), null);
+  assert.equal(findSegment(T.og, '0:00 Intro\n1:00 Uchi mata', 600), null);
+  const r = evaluate(T.og, { ...vid('a', 'O-goshi tutorial for beginners'), snippet: { ...vid('a', 'O-goshi tutorial for beginners').snippet, description: desc } });
+  assert.equal(r.excluded, null); assert.equal(r.detail.start_s, 130);
+});

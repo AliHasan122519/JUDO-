@@ -6,14 +6,14 @@ export const DEFAULT_CFG = {
 
 // ---------- normalisation ----------
 export function norm(s) {
-  return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ًͯ-ٟـ]/g, '')
-    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/غ/g, 'ج')
-    .replace(/ō/g, 'o').replace(/ū/g, 'u').replace(/[^a-z0-9؀-ۿ぀-ヿ㐀-鿿]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065f\u0640]/g, '')
+    .replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064a').replace(/\u0629/g, '\u0647').replace(/\u063a/g, '\u062c')
+    .replace(/\u014d/g, 'o').replace(/\u016b/g, 'u').replace(/[^a-z0-9\u0600-\u06ff\u3040-\u30ff\u3400-\u9fff]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const compact = (s) => norm(s).replace(/ /g, '');
 const hasWord = (hay, phrase) => ` ${hay} `.includes(` ${phrase} `);
 
-// A technique: {id, ro:'O-goshi', kanji:'大腰', en:['major hip throw'], ar:['أوغوشي','الورك الكبير']}
+// A technique: {id, ro:'O-goshi', kanji:'(kanji)', en:['major hip throw'], ar:['(arabic)']}
 export function nameVariants(t) {
   const v = [];
   const add = (kind, s) => { const n = norm(s); if (n.length >= 2) v.push({ kind, spaced: n, compact: n.replace(/ /g, '') }); };
@@ -27,15 +27,38 @@ function matches(hayNorm, variant) {
   return hasWord(hayNorm, variant.spaced);
 }
 
-const TUTORIAL = ['tutorial', 'how to', 'technique', 'breakdown', 'lesson', 'explained', 'step by step', 'drill', 'details', 'fundamentals', 'learn', 'teach', 'instruction', 'detailed', 'شرح', 'تعليم', 'كيف', 'طريقه', 'درس', 'تعلم', '解説', 'やり方', '講座', '技術'];
-const BEGINNER = ['beginner', 'beginners', 'basic', 'basics', 'fundamental', 'fundamentals', 'white belt', 'easy', 'simple', 'for kids', 'starter', 'مبتدئ', 'مبتدئين', 'اساسي', 'اساسيات', 'للمبتدئين', '初心者', '基本', '入門'];
+const TUTORIAL = ['tutorial', 'how to', 'technique', 'breakdown', 'lesson', 'explained', 'step by step', 'drill', 'details', 'fundamentals', 'learn', 'teach', 'instruction', 'detailed', '\u0634\u0631\u062d', '\u062a\u0639\u0644\u064a\u0645', '\u0643\u064a\u0641', '\u0637\u0631\u064a\u0642\u0647', '\u062f\u0631\u0633', '\u062a\u0639\u0644\u0645', '\u89e3\u8aac', '\u3084\u308a\u65b9', '\u8b1b\u5ea7', '\u6280\u8853'];
+const BEGINNER = ['beginner', 'beginners', 'basic', 'basics', 'fundamental', 'fundamentals', 'white belt', 'easy', 'simple', 'for kids', 'starter', '\u0645\u0628\u062a\u062f\u0626', '\u0645\u0628\u062a\u062f\u0626\u064a\u0646', '\u0627\u0633\u0627\u0633\u064a', '\u0627\u0633\u0627\u0633\u064a\u0627\u062a', '\u0644\u0644\u0645\u0628\u062a\u062f\u0626\u064a\u0646', '\u521d\u5fc3\u8005', '\u57fa\u672c', '\u5165\u9580'];
 const ADVANCED = ['advanced', 'high level', 'high-level', 'setup', 'set up', 'combination', 'counter', 'variation', 'masterclass', 'secrets'];
-const BAD = ['highlights', 'highlight', 'compilation', 'best ippon', 'ippon compilation', 'full match', 'final', 'grand slam', 'grand prix', 'olympic', 'olympics', 'world championship', 'championships', 'fight', 'ufc', 'mma', 'vs', 'reaction', 'react', 'prank', 'funny', 'fail', 'fails', 'knockout', 'ko', 'street', 'bjj', 'jiu jitsu', 'jiujitsu', 'sambo', 'live stream', 'podcast', 'interview', 'shorts', 'تلخيص', 'مباراه', 'نهائي', 'اهداف'];
+const BAD = ['highlights', 'highlight', 'compilation', 'best ippon', 'ippon compilation', 'full match', 'final', 'grand slam', 'grand prix', 'olympic', 'olympics', 'world championship', 'championships', 'fight', 'ufc', 'mma', 'vs', 'reaction', 'react', 'prank', 'funny', 'fail', 'fails', 'knockout', 'ko', 'street', 'bjj', 'jiu jitsu', 'jiujitsu', 'sambo', 'live stream', 'podcast', 'interview', 'shorts', '\u062a\u0644\u062e\u064a\u0635', '\u0645\u0628\u0627\u0631\u0627\u0647', '\u0646\u0647\u0627\u0626\u064a', '\u0627\u0647\u062f\u0627\u0641'];
 const anyIn = (hay, list) => list.filter((w) => hasWord(hay, norm(w)));
 
 export function iso8601ToSeconds(d) {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(d || ''); if (!m) return 0;
   return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
+}
+
+
+// ---------- automatic cut: the uploader's chapter list ("1:23 O-goshi") tells where the technique is demonstrated ----------
+const toSec = (t) => t.split(':').reduce((a, x) => a * 60 + (+x), 0);
+export function parseChapters(desc) {
+  const out = [];
+  for (const line of String(desc || '').split(/\r?\n/)) {
+    let m = /^[\s\-*\u2022>]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-\u2013\u2014:.)]*\s*(.{2,120})$/.exec(line);
+    if (!m) { const r = /^(.{2,120}?)[\s\-\u2013\u2014:]*\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*$/.exec(line); if (r) m = [r[0], r[2], r[1]]; }
+    if (m) out.push({ t: toSec(m[1]), title: m[2].trim() });
+  }
+  return out.length >= 2 && out.every((c, i) => i === 0 || c.t > out[i - 1].t) ? out : [];
+}
+// -> {start_s, end_s} | null.  The segment is at most 120 s and at least 6 s; null means "no reliable cut": play from the start.
+export function findSegment(technique, desc, duration, rivals = []) {
+  const ch = parseChapters(desc); if (!ch.length) return null;
+  const vars = nameVariants(technique);
+  const i = ch.findIndex((c) => { const n = norm(c.title); return vars.some((v) => matches(n, v)) && !rivals.some((r) => nameVariants(r).some((v) => v.kind !== 'ar' && matches(n, v))); });
+  if (i < 0) return null;
+  const start = ch[i].t; let end = i + 1 < ch.length ? ch[i + 1].t : Math.min(duration || start + 90, start + 90);
+  end = Math.min(end, start + 120, duration || end);
+  return end - start >= 6 && start < (duration || 1e9) ? { start_s: start, end_s: end } : null;
 }
 
 // raw: a YouTube `videos` resource item. technique: see nameVariants. rivals: Array of other techniques whose names contain this one's.
@@ -101,6 +124,7 @@ export function evaluate(technique, raw, cfg = DEFAULT_CFG, rivals = []) {
   if (name < cfg.minName) return { excluded: 'weak_name_match', score, detail };
   if (instr < cfg.minInstr) return { excluded: 'not_instructional', score, detail };
   if (score < cfg.minScore) return { excluded: 'low_score', score, detail };
+  const seg = findSegment(technique, sn.description, dur, rivals); if (seg) Object.assign(detail, seg);
   return { excluded: null, score, detail };
 }
 
