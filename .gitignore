@@ -1,0 +1,13 @@
+node_modules/
+web/node_modules/
+android/app/src/main/assets/www/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+.env
+*.log
+content/audio_raw/
+content/sfx_raw/

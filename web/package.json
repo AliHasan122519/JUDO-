@@ -1,0 +1,17 @@
+{
+  "name": "judo-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "shots": "node tools/shots.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0",
+    "@fontsource-variable/cairo": "^5.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
