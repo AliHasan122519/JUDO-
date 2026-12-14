@@ -1,0 +1,11 @@
+-- Applied after the Edge Function is deployed. __PROJECT_REF__ is replaced with the project ref.
+-- Hourly tick: the function itself decides what is due (24h validation pass, budgeted discovery, cooldowns), so a 24h refresh is
+-- guaranteed and the first backfill completes within the daily API quota across a couple of days.
+select cron.unschedule('judo-youtube-sync') where exists (select 1 from cron.job where jobname = 'judo-youtube-sync');
+select cron.schedule('judo-youtube-sync', '7 * * * *', $cron$
+  select net.http_post(
+    url := 'https://__PROJECT_REF__.supabase.co/functions/v1/youtube-sync',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'judo_cron_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 120000);
+$cron$);

@@ -2,7 +2,13 @@ package com.judo.app
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.content.pm.ActivityInfo
 import android.speech.tts.TextToSpeech
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -21,6 +27,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var web: WebView
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var customView: View? = null
+    private var customCb: WebChromeClient.CustomViewCallback? = null
 
     private inner class TtsBridge {
         @JavascriptInterface fun speak(text: String, rate: Float) {
@@ -55,10 +63,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
         }
-        web.webChromeClient = WebChromeClient()
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)   // needed by the YouTube embedded player
+        web.webChromeClient = object : WebChromeClient() {
+            // HTML5 full screen (the YouTube player's own full-screen button): show landscape, hide system bars
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) { callback.onCustomViewHidden(); return }
+                customView = view; customCb = callback
+                addContentView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                WindowCompat.getInsetsController(window, window.decorView).apply { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.systemBars()) }
+            }
+            override fun onHideCustomView() {
+                customView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                customView = null; customCb?.onCustomViewHidden(); customCb = null
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
         web.addJavascriptInterface(TtsBridge(), "AndroidTTS")
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
+            override fun handleOnBackPressed() { if (customView != null) { web.webChromeClient?.onHideCustomView(); return }; if (web.canGoBack()) web.goBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
         })
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")

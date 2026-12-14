@@ -2,6 +2,8 @@ import { Stage } from './engine/stage.js';
 import { TECHS, BELTS } from './data/techniques.js';
 import { AudioEngine } from './audio.js';
 import { Player } from './player.js';
+import { fetchVideos, markBad, notBad, fmtDur } from './videolib.js';
+import { YtBox } from './ytplayer.js';
 
 const $app = document.getElementById('app');
 const KEY = 'judo.settings', DONE = 'judo.done';
@@ -50,7 +52,8 @@ const route = () => { const h = location.hash.replace(/^#\/?/, '').split('/'); r
 const go = (h) => { location.hash = h; };
 window.addEventListener('hashchange', render);
 
-function leaveTech() { cancelAnimationFrame(raf); raf = 0; if (player) player.stop(); audio.ambient(false); audio.stopVoice(); cur = null; }
+let ybox = null;
+function leaveTech() { if (ybox) { ybox.destroy(); ybox = null; } document.body.classList.remove('yt-full'); cancelAnimationFrame(raf); raf = 0; if (player) player.stop(); audio.ambient(false); audio.stopVoice(); cur = null; }
 
 function render() {
   const r = route(); leaveTech();
@@ -114,6 +117,7 @@ function screenTech(t) {
   <div class="legend" aria-hidden="true"><span><i style="border-color:var(--red)"></i>اليد</span><span><i style="border-color:var(--yellow)"></i>القدم</span></div>
   <div class="ctl"><button class="ibtn" id="rs" aria-label="إعادة من البداية">↺</button><button class="ibtn play" id="pl" aria-label="تشغيل">▶</button><button class="ibtn" id="nx" aria-label="الحركة التالية" ${next ? '' : 'disabled'}>⏭</button></div>
   <div class="sect"><h2>${esc(t.jp)} — ${belt.ar}، الحركة ${AR_NUM(i + 1)} من ${AR_NUM(l.length)}</h2><ol>${t.narr.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
+  <section class="sect" id="vsec" aria-labelledby="vh"><h2 id="vh">فيديوهات تعليمية من يوتيوب</h2><div class="ytbox" id="ytbox" hidden></div><div id="vlist" class="vlist" aria-live="polite"><p class="note">جارٍ تحميل الفيديوهات…</p></div></section>
   <div class="nav">${prev ? `<button data-go="#/tech/${prev.id}">‹ ${esc(prev.ar.split(' — ')[0])}</button>` : '<span style="flex:1"></span>'}${next ? `<button data-go="#/tech/${next.id}">${esc(next.ar.split(' — ')[0])} ›</button>` : ''}</div></main>`;
   wire($app); window.scrollTo(0, 0);
   const host = $app.querySelector('#stage'); host.prepend(stage.canvas); stage.setTechnique(t); stage.resize(); applyTheme();
@@ -127,6 +131,7 @@ function screenTech(t) {
   $app.querySelector('#nx').onclick = () => next && go('#/tech/' + next.id);
   $app.querySelectorAll('[data-pass]').forEach((b) => b.onclick = () => { audio.ensure(); if (!player.playing) { startAmbient(); player.playing = true; player.audio.resume(); } player.seekPass(+b.dataset.pass); syncBtn(); });
   prepare(settings.autoplay);
+  loadVideos(t);
 }
 const startAmbient = () => { if (settings.music) audio.ambient(true); };
 async function prepare(play) {
@@ -169,5 +174,35 @@ function paint(info) {
   if (info.pass !== lastPass) { lastPass = info.pass; document.querySelectorAll('.dot').forEach((d, k) => d.classList.toggle('on', k === info.pass)); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && player && player.playing) { player.pause(); syncBtn(); } });
-window.JUDO_APP = { player: () => player, go, settings: () => settings, TECHS };
+
+// ---- YouTube library (server-curated; official embedded player only) ----
+async function loadVideos(t) {
+  const list = document.getElementById('vlist'), box = document.getElementById('ytbox'); if (!list) return;
+  ybox = new YtBox(box, {
+    onPlay: () => { if (player && player.playing) { player.pause(); syncBtn(); } },
+    onError: (id, code) => { if (code === 'offline') { toast('يحتاج تشغيل الفيديو إلى اتصال بالإنترنت'); return; } markBad(id); toast('هذا الفيديو غير متاح، تم إخفاؤه'); ybox.close(); renderVideos(t, lastRes); },
+    onEnded: () => { },
+  });
+  const res = await fetchVideos(t.id); if (cur !== t) return; lastRes = res; renderVideos(t, res);
+}
+let lastRes = null;
+function renderVideos(t, res) {
+  const list = document.getElementById('vlist'); if (!list || cur !== t) return;
+  const MSG = {
+    unconfigured: 'مكتبة الفيديو غير مفعّلة بعد.',
+    offline: 'تعذّر تحميل الفيديوهات. تحقق من الاتصال بالإنترنت.',
+    empty: 'لا يتوفر فيديو تعليمي موثوق لهذه الحركة حاليًا. تُحدَّث المكتبة تلقائيًا كل 24 ساعة.',
+  };
+  const rows = (res.rows || []).filter((r) => notBad(r.video_id));
+  if (!rows.length) { list.innerHTML = `<p class="note">${res.state === 'ok' ? MSG.empty : (MSG[res.state] || MSG.empty)}</p>${res.state === 'offline' ? '<button class="btn" id="vretry">إعادة المحاولة</button>' : ''}`; const rb = document.getElementById('vretry'); if (rb) rb.onclick = () => loadVideos(t); return; }
+  list.innerHTML = rows.map((r) => `<button class="vcard" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"><i>${fmtDur(r.duration_s)}</i></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
+  list.querySelectorAll('.vcard').forEach((b) => b.onclick = async () => {
+    if (player && player.playing) { player.pause(); syncBtn(); } audio.ambient(false);
+    list.querySelectorAll('.vcard').forEach((x) => x.classList.toggle('on', x === b));
+    const ok = await ybox.open(b.dataset.v); if (ok) document.getElementById('ytbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
+let toastT = 0;
+function toast(msg) { let d = document.getElementById('toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); } d.textContent = msg; d.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => d.classList.remove('on'), 3500); }
+window.JUDO_APP = { ybox: () => ybox, player: () => player, go, settings: () => settings, TECHS };
 applyTheme(); render();
