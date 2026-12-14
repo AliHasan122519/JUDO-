@@ -32,11 +32,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var updater: Updater
 
     private inner class TtsBridge {
-        @JavascriptInterface fun speak(text: String, rate: Float) {
+        @JavascriptInterface fun speak(text: String, rate: Float, id: Int) {
             runOnUiThread {
-                if (!ttsReady) return@runOnUiThread
+                if (!ttsReady) { web.evaluateJavascript("window.__ttsDone&&window.__ttsDone($id)", null); return@runOnUiThread }
                 tts?.setSpeechRate(if (rate > 0f) rate else 1f)
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "judo")
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "judo-$id")
             }
         }
         @JavascriptInterface fun stop() { runOnUiThread { tts?.stop() } }
@@ -93,6 +93,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                private fun done(id: String?) { val n = id?.removePrefix("judo-")?.toIntOrNull() ?: return; runOnUiThread { web.evaluateJavascript("window.__ttsDone&&window.__ttsDone($n)", null) } }
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) = done(id)
+                @Deprecated("deprecated in API") override fun onError(id: String?) = done(id)
+            })
             val r = tts?.setLanguage(Locale("ar"))
             ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
         }

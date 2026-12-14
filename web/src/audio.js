@@ -1,12 +1,16 @@
 // Web Audio engine: narration buffers, commentator clips, synthesized effects and a calm wordless "choir" pad.
 export class AudioEngine {
-  constructor() { this.ctx = null; this.cache = new Map(); this.vol = { voice: 1, fx: 0.8, amb: 0.5 }; this.voiceT0 = 0; this.voiceSrc = null; this.ambOn = false; }
+  constructor() { this.ctx = null; this.cache = new Map(); this.vol = { voice: 1.15, fx: 0.5, amb: 0.1 }; this.voiceT0 = 0; this.voiceSrc = null; this.ambOn = false; }
   ensure() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
       this.ctx = new AC();
       const c = this.ctx;
-      this.bus = {}; for (const k of ['voice', 'fx', 'amb']) { const g = c.createGain(); g.gain.value = this.vol[k]; g.connect(c.destination); this.bus[k] = g; }
+      // master chain: gentle compressor + limiter so effects/ambience never distort or bury the narration
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.25;
+      const lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+      comp.connect(lim); lim.connect(c.destination);
+      this.bus = {}; for (const k of ['voice', 'fx', 'amb']) { const g = c.createGain(); g.gain.value = this.vol[k]; g.connect(comp); this.bus[k] = g; }
       const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noise = n;
     }
     if (this.ctx.state === 'suspended' && !this.paused) this.ctx.resume();
@@ -48,8 +52,8 @@ export class AudioEngine {
     return this._sfxP;
   }
   _sample(k, gain = 0.9) { const b = this.sfx && this.sfx[k]; if (!b || !this.ensure()) return false; this.play(b, { bus: 'fx', gain }); return true; }
-  whoosh() { if (this._sample('whoosh')) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.38, 'bandpass', 350, 2600, 0.5, 0.08); }
-  thud() { if (this._sample('thud', 1)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 130, 42, 0.3, 0.9); this._noise(t, 0.18, 'lowpass', 900, 120, 0.55, 0.004); }
+  whoosh() { if (this._sample('whoosh', 0.6)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.38, 'bandpass', 350, 2600, 0.35, 0.08); }
+  thud() { if (this._sample('thud', 0.8)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 130, 42, 0.3, 0.6); this._noise(t, 0.18, 'lowpass', 900, 120, 0.35, 0.004); }
   slap() { if (this._sample('slap')) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._noise(t, 0.09, 'highpass', 1800, 4000, 0.5, 0.002); this._tone(t, 160, 70, 0.14, 0.4); }
   ding() { if (this._sample('ding', 0.8)) return; if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 880, 880, 0.7, 0.35); this._tone(t + 0.04, 1320, 1320, 0.55, 0.22); this._tone(t + 0.08, 1760, 1760, 0.4, 0.12); }
   click() { if (!this.ensure()) return; const t = this.ctx.currentTime; this._tone(t, 1400, 900, 0.05, 0.2); }
@@ -61,7 +65,7 @@ export class AudioEngine {
     if (!on) { if (this.ambMaster) { const t = this.ctx.currentTime; this.ambMaster.gain.cancelScheduledValues(t); this.ambMaster.gain.setTargetAtTime(0.0001, t, 0.4); } return; }
     const c = this.ctx;
     if (!this.ambMaster) { this.ambMaster = c.createGain(); this.ambMaster.gain.value = 0.0001; this.ambMaster.connect(this.bus.amb); }
-    this.ambMaster.gain.cancelScheduledValues(c.currentTime); this.ambMaster.gain.setTargetAtTime(0.5, c.currentTime, 1.2);
+    this.ambMaster.gain.cancelScheduledValues(c.currentTime); this.ambMaster.gain.setTargetAtTime(0.35, c.currentTime, 1.2);
     const chords = [[146.83, 220, 293.66, 369.99], [130.81, 196, 261.63, 329.63], [123.47, 185, 246.94, 311.13], [146.83, 220, 293.66, 440]];
     let i = 0;
     const swell = () => { const ch = chords[i++ % chords.length]; ch.forEach((f, k) => this._voice(f, k)); };
@@ -69,7 +73,7 @@ export class AudioEngine {
   }
   _voice(freq, idx) {
     const c = this.ctx, t = c.currentTime, dur = 6.4;
-    const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.11, t + 2.2); out.gain.linearRampToValueAtTime(0.0001, t + dur);
+    const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.07, t + 2.2); out.gain.linearRampToValueAtTime(0.0001, t + dur);
     const pan = c.createStereoPanner ? c.createStereoPanner() : null; if (pan) { pan.pan.value = (idx - 1.5) * 0.35; out.connect(pan); pan.connect(this.ambMaster); } else out.connect(this.ambMaster);
     const vib = c.createOscillator(); vib.frequency.value = 4.6 + idx * 0.3; const vg = c.createGain(); vg.gain.value = 7; vib.connect(vg);
     for (const det of [-7, 0, 6]) {

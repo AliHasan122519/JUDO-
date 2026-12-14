@@ -14,7 +14,7 @@ function loadApi() {
 export class YtBox {
   constructor(host, { onError, onEnded, onClose, onPlay } = {}) {
     this.host = host; this.cb = { onError, onEnded, onClose, onPlay }; this.mode = 'inline'; this.player = null;
-    host.innerHTML = `<div class="ytbar"><button data-m="inline" aria-label="تصغير إلى الصفحة">▭</button><button data-m="mini" aria-label="مشغّل صغير">▁</button><button data-m="full" aria-label="تكبير إلى ملء الشاشة">⤢</button><button data-m="close" aria-label="إغلاق الفيديو">✕</button></div><div class="ytframe"><div id="ytmount"></div></div>`;
+    host.innerHTML = `<div class="ytbar"><button data-m="inline" aria-label="تصغير إلى الصفحة">▭</button><button data-m="mini" aria-label="مشغّل صغير">▁</button><button data-m="full" aria-label="تكبير إلى ملء الشاشة">⤢</button><button data-m="close" aria-label="إغلاق الفيديو">✕</button></div><div class="ytframe"><div class="ytclip"><div id="ytmount"></div></div><div class="ytcover" aria-hidden="true"><span>\u67d4</span></div></div>`;
     host.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { const m = b.dataset.m; if (m === 'close') this.close(); else this.setMode(m); }));
   }
   setMode(m) {
@@ -41,7 +41,7 @@ export class YtBox {
       }
       this.player = new YT.Player('ytmount', {
         videoId, host: 'https://www.youtube.com',
-        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: opts.auto ? 0 : 1, origin: location.origin, hl: 'ar', cc_lang_pref: 'ar', start,
+        playerVars: { playsinline: 1, rel: 0, showinfo: 0, color: 'white', modestbranding: 1, fs: opts.auto ? 0 : 1, origin: location.origin, hl: 'ar', cc_lang_pref: 'ar', start,
           controls: opts.auto ? 0 : 1, disablekb: opts.auto ? 1 : 0, iv_load_policy: 3, cc_load_policy: 0, mute: opts.muted ? 1 : 0 },
         events: {
           onReady: (e) => { this.ready = true; if (opts.muted) e.target.mute(); if (!opts.auto) e.target.playVideo(); done(true); },
@@ -61,9 +61,12 @@ export class YtBox {
       time: () => { try { return ok() ? pl().getCurrentTime() : 0; } catch (e) { return 0; } },
       setRate: (r) => { try { if (!ok()) return 1; const av = pl().getAvailablePlaybackRates ? pl().getAvailablePlaybackRates() : []; const x = av && av.length ? av.reduce((b, v) => (Math.abs(v - r) < Math.abs(b - r) ? v : b), av[0]) : r; pl().setPlaybackRate(x); return x; } catch (e) { return 1; } },
       mute: () => { try { ok() && pl().mute(); } catch (e) { } },
+      cover: (on) => this.cover(on),
       segment: () => ({ start: this.opts ? this.opts.start || 0 : 0, end: this.opts ? this.opts.end || 0 : 0 }),
     };
   }
-  close() { try { this.player && this.player.destroy(); } catch (e) { } this.player = null; this.ready = false; this.setMode('inline'); this.host.hidden = true; const m = document.createElement('div'); m.id = 'ytmount'; this.host.querySelector('.ytframe').replaceChildren(m); this.cb.onClose && this.cb.onClose(); }
+  // our own opaque curtain (no text): hides YouTube's pause / end-of-video panels (title, channel, subscribe, suggestions)
+  cover(on) { const c = this.host.querySelector('.ytcover'); if (c) c.classList.toggle('on', !!on); }
+  close() { try { this.player && this.player.destroy(); } catch (e) { } this.player = null; this.ready = false; this.setMode('inline'); this.host.hidden = true; const m = document.createElement('div'); m.id = 'ytmount'; this.host.querySelector('.ytclip').replaceChildren(m); this.cover(false); this.cb.onClose && this.cb.onClose(); }
   destroy() { this.close(); }
 }

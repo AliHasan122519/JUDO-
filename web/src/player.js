@@ -42,7 +42,7 @@ export class Player {
     if (token !== this.token) return null;
     const H = hype ? Math.min(3.3, hype.duration) : 1.0;
     this.plan = { tech, texts, buf, mode, passes, D, H, total: D + H, hype, dur, st, tempo };
-    this.clock = 0; this.pass = -1; this.landed = -1; this.tPrev = 0; this.outroFired = false; this.ev = 0; this.cu = 0; this.ytOut = false; this.curRate = 1; this.curKind = 'normal';
+    this.ttsDone = {}; this.holdT = 0; this.clock = 0; this.pass = -1; this.landed = -1; this.tPrev = 0; this.outroFired = false; this.ev = 0; this.cu = 0; this.ytOut = false; this.curRate = 1; this.curKind = 'normal';
     this.render(0, 0);
     return this.plan;
   }
@@ -55,37 +55,45 @@ export class Player {
     else if (this.plan.mode === 'tts' && this.pass >= 0 && this.pass < 4) this.tts && this.tts.speak(this.plan.texts[this.pass], this.pass);
     this.playing = true; this.ytSync(this.clock < 0.05); this.onState && this.onState();
   }
-  restartState() { this.clock = 0; this.pass = -1; this.landed = -1; this.outroFired = false; this.ev = 0; this.cu = 0; this.ytOut = false; }
+  onTtsDone(k) { const p = this.plan; if (!p) return; this.ttsDone[k] = true; this.holdT = 0; if (this.playing && p.mode === 'tts' && this.pass === k && k < 4 && this.clock < p.passes[k].end - 0.05) this.clock = p.passes[k].end + 0.001; }
+  restartState() { this.ttsDone = {}; this.holdT = 0; this.clock = 0; this.pass = -1; this.landed = -1; this.outroFired = false; this.ev = 0; this.cu = 0; this.ytOut = false; }
   // ---- real video (official YouTube player, silent): the app drives position and speed ----
   setDriver(d) { this.yt = d || null; this.ev = 0; this.cu = 0; this.ytOut = false; this.curRate = 1; this.curKind = 'normal'; }
   ytSync(fromStart) {
     const y = this.yt, p = this.plan; if (!y || !p) return;
-    if (fromStart) { const sg = y.segment(); this.ev = 0; this.cu = 0; this.ytOut = false; y.seek(sg.start || 0); const e0 = p.tempo.events[0]; this.curRate = y.setRate(e0 ? e0.rate : 1); this.curKind = e0 ? e0.kind : 'normal'; }
+    if (this.segHeld && !fromStart) { this.cvT = 0; return; }
+    clearTimeout(this.cvT); y.cover(false);
+    if (fromStart) {
+      const sg = y.segment(); this.ev = 0; this.cu = 0; this.ytOut = false; this.segHeld = false;
+      // the uploader's cut is played ONCE (never looped): its pace is fitted to the narration length (0.75x..1.5x), slow motion is applied on top
+      this.base = sg.end && sg.end > sg.start ? Math.min(1.5, Math.max(0.75, (sg.end - sg.start) / Math.max(8, p.D))) : 1;
+      y.seek(sg.start || 0); const e0 = p.tempo.events[0]; this.curRate = y.setRate((e0 ? e0.rate : 1) * this.base); this.curKind = e0 ? e0.kind : 'normal';
+    }
     y.mute(); y.play();
   }
   ytTick() {
     const y = this.yt, p = this.plan, t = this.clock, a = this.audio;
     const ev = p.tempo.events, cu = p.tempo.cues;
-    while (this.ev < ev.length && t >= ev[this.ev].t) { this.curRate = y.setRate(ev[this.ev].rate); this.curKind = ev[this.ev].kind; this.ev++; }
+    while (this.ev < ev.length && t >= ev[this.ev].t) { this.curRate = y.setRate(ev[this.ev].rate * (this.base || 1)); this.curKind = ev[this.ev].kind; this.ev++; }
     while (this.cu < cu.length && t >= cu[this.cu].t) {
       const c = cu[this.cu++]; if (!p.st.fx) continue;
       if (c.type === 'whoosh') a.whoosh(); else (p.tech.kind === 'ground' ? a.ding() : (p.tech.kind === 'solo' ? a.slap() : a.thud()));
     }
-    if (t >= p.D && !this.ytOut) { this.ytOut = true; this.curRate = y.setRate(1); this.curKind = 'normal'; }
+    if (t >= p.D && !this.ytOut) { this.ytOut = true; this.curRate = y.setRate(this.base || 1); this.curKind = 'normal'; }
     const now = performance.now();
-    if (!this.segChk || now - this.segChk > 300) {          // keep the video inside the automatic cut (loops until the narration ends)
+    if (!this.segChk || now - this.segChk > 250) {          // the cut is played once: at its end the last frame is held (no loop, no restart)
       this.segChk = now; const sg = y.segment();
-      if (sg.end && t < p.D && y.time() >= sg.end - 0.15) y.seek(sg.start || 0);
+      if (sg.end && !this.segHeld && y.time() >= sg.end - 0.25) { this.segHeld = true; y.pause(); }
     }
   }
   startNarration(from) {
     const p = this.plan; this.audio.stopVoice(); this.tts && this.tts.stop();
     if (p.mode === 'audio' && p.buf) { this.audio.voiceT0 = this.audio.now() - from; this.audio.voiceSrc = this.audio.play(p.buf, { bus: 'voice', gain: 1 }); }
   }
-  pause() { this.yt && this.yt.pause(); this.video && this.video.el.pause(); this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
+  pause() { if (this.yt) { this.yt.pause(); clearTimeout(this.cvT); this.cvT = setTimeout(() => this.yt && this.yt.cover(true), 900); }  this.video && this.video.el.pause(); this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
   stop() { this.yt && this.yt.pause(); this.video && this.video.el.pause(); this.token = {}; this.playing = false; this.audio.stopVoice(); this.tts && this.tts.stop(); this.pass = -1; }
   seekPass(k) {
-    const p = this.plan; if (!p) return; this.pass = -1; this.landed = -1;
+    const p = this.plan; if (!p) return; this.pass = -1; this.landed = -1; this.ttsDone = {}; this.holdT = 0;
     this.audio.stopVoice(); this.tts && this.tts.stop();
     this.clock = p.passes[k].start + 0.001;
     if (this.playing && p.mode === 'audio' && p.buf && this.audio.ctx) {
@@ -99,12 +107,17 @@ export class Player {
     const p = this.plan; if (!p) return null;
     if (this.playing) {
       if (p.mode === 'audio' && p.buf && this.audio.voiceSrc && !this.audio.paused) this.clock = Math.min(p.total, this.audio.now() - this.audio.voiceT0);
-      else this.clock = Math.min(p.total, this.clock + dt);
+      else {
+        let nc = this.clock + dt;
+        // device voice: a section is never cut off, the picture waits for the speech to finish (max 8 s)
+        if (p.mode === 'tts' && this.pass >= 0 && this.pass < 4 && !this.ttsDone[this.pass]) { const lim = p.passes[this.pass].end - 0.02; if (nc > lim) { this.holdT = (this.holdT || 0) + dt; if (this.holdT < 8) nc = lim; } } else this.holdT = 0;
+        this.clock = Math.min(p.total, nc);
+      }
       if (this.clock >= p.total - 0.01) { this.playing = false; this.finish(); }
     }
     return this.render(dt, userT);
   }
-  finish() { this.yt && this.yt.pause(); this.onState && this.onState('done'); }
+  finish() { if (this.yt) { this.yt.pause(); clearTimeout(this.cvT); this.cvT = setTimeout(() => this.yt && this.yt.cover(true), 500); } this.onState && this.onState('done'); }
   render(dt, userT) {
     const p = this.plan, st = p.st, t = this.clock;
     let k = 3; if (t < p.D) { for (let i = 0; i < 4; i++) if (t >= p.passes[i].start) k = i; } else k = 4;

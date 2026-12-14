@@ -26,11 +26,12 @@ mq.addEventListener && mq.addEventListener('change', () => applyTheme());
 
 // ---- speech fallback (Android TextToSpeech bridge, else Web Speech) ----
 const tts = {
-  speak(text) { try { if (window.AndroidTTS) { window.AndroidTTS.speak(text, 1.0); return; } if ('speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; u.rate = 1.0; speechSynthesis.speak(u); } } catch (e) { } },
+  speak(text, k) { try { if (window.AndroidTTS) { window.AndroidTTS.speak(text, 0.92, k | 0); return; } if ('speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; u.rate = 0.92; u.onend = u.onerror = () => { player && player.onTtsDone(k | 0); }; speechSynthesis.speak(u); } else setTimeout(() => player && player.onTtsDone(k | 0), 50); } catch (e) { } },
   stop() { try { if (window.AndroidTTS) window.AndroidTTS.stop(); else if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { } },
 };
 
 const audio = new AudioEngine();
+window.__ttsDone = (k) => { try { player && player.onTtsDone(+k); } catch (e) { } };
 let stage = null, player = null, cur = null, raf = 0, last = 0, videoMap = {};
 fetch('videos/manifest.json').then((r) => (r.ok ? r.json() : {})).then((j) => { videoMap = j || {}; }).catch(() => { });
 
@@ -71,10 +72,10 @@ function wire(root) { root.querySelectorAll('[data-go]').forEach((b) => b.addEve
 function screenHome() {
   const next = TECHS.find((t) => !done.has(t.id)) || TECHS[0];
   $app.innerHTML = `<main class="screen">${bar('جودو')}
-  <div class="hero"><b>Judo</b><span>${AR_NUM(TECHS.length)} حركة مرتبة حسب الأحزمة، بشرح صوتي عربي، وفيديو حقيقي من يوتيوب بسرعة تلقائية تبطؤ عند الحركة المهمّة.</span></div>
+  <div class="hero"><i class="sun" aria-hidden="true"></i><em class="kanji" aria-hidden="true">柔道</em><b>Judo</b><span>${AR_NUM(TECHS.length)} حركة مرتبة حسب الأحزمة، بشرح عربي مسموع ولقطات حقيقية بسرعة تتباطأ عند لحظة الحركة.</span></div>
   <button class="belt" data-go="#/tech/${next.id}" aria-label="تابع التعلّم: ${esc(next.ar)}"><span class="num">▶</span><span class="t"><b>تابع التعلّم</b><small>${esc(next.ar)}</small></span></button>
   <ul class="list">${BELTS.map((b) => { const l = byBelt(b.id), d = l.filter((t) => done.has(t.id)).length; return `<li><button class="belt" data-go="#/belt/${b.id}" aria-label="${b.ar}، ${AR_NUM(l.length)} حركة، أنجزت ${AR_NUM(d)}"><span class="beltbar" style="background:${b.color}"></span><span class="t"><b>${b.ar}</b><small>${AR_NUM(l.length)} حركة</small></span><span class="pill">${AR_NUM(d)}/${AR_NUM(l.length)}</span></button></li>`; }).join('')}</ul>
-  <p class="note">الصوت يعمل وحده، فيمكن استخدام التطبيق دون النظر إلى الشاشة. عند عدم توفر فيديو موثوق تُعرض رسوم ثلاثية الأبعاد مولّدة داخل التطبيق.</p></main>`;
+  <p class="note">الصوت يعمل وحده، فيمكن استخدام التطبيق دون النظر إلى الشاشة.</p></main>`;
   wire($app); window.scrollTo(0, 0);
 }
 function screenBelt(id) {
@@ -83,12 +84,13 @@ function screenBelt(id) {
   wire($app); window.scrollTo(0, 0);
 }
 
+const KIND_AR = { throw: 'رمية', sweep: 'كنس', ground: 'عمل أرضي', solo: 'أساسيات' };
 const SEG = (id, label, opts, val) => `<div class="row"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button aria-pressed="${val === v}" data-seg="${id}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
 function screenSettings() {
   $app.innerHTML = `<main class="screen"><div class="bar"><button class="ibtn" data-back aria-label="رجوع">›</button><h1>الإعدادات</h1></div><div class="sect">
   ${SEG('theme', 'المظهر', [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']], settings.theme)}</div>
   <p class="note">كل شيء آخر تلقائي: يختار التطبيق سرعة الفيديو بحسب كلام الشرح (أبطأ عند تحديد منطقة من الجسم، وأبطأ ما يمكن عند الرمي)، ويشغّل الشرح العربي والمؤثرات والأجواء الهادئة وعلامات اليد (أحمر) والقدم (أصفر) دون أي خيارات.</p>
-  <p class="note">الفيديوهات تُعرض عبر مشغّل يوتيوب الرسمي بلا صوت، ولا يُنزَّل أي فيديو ولا يُعاد رفعه. الخط: Cairo (رخصة OFL). المؤثرات: SFXMint (CC0) ومؤثرات مولّدة داخل التطبيق.</p></main>`;
+  <p class="note">الخط: Cairo (رخصة OFL). المؤثرات: SFXMint (CC0) ومؤثرات مولّدة داخل التطبيق.</p></main>`;
   $app.querySelector('[data-back]').onclick = () => history.back();
   $app.querySelectorAll('[data-seg]').forEach((b) => b.onclick = () => { settings[b.dataset.seg] = b.dataset.v; save(); applyTheme(); screenSettings(); });
 }
@@ -106,8 +108,9 @@ function screenTech(t) {
   <div class="cap" id="cap" aria-hidden="true"></div>
   <div class="legend" aria-hidden="true"><span><i style="border-color:var(--red)"></i>اليد</span><span><i style="border-color:var(--yellow)"></i>القدم</span></div>
   <div class="ctl"><button class="ibtn" id="rs" aria-label="إعادة من البداية">↺</button><button class="ibtn play" id="pl" aria-label="تشغيل">▶</button><button class="ibtn" id="nx" aria-label="الحركة التالية" ${next ? '' : 'disabled'}>⏭</button></div>
-  <div class="sect"><h2>${esc(t.jp)} — ${belt.ar}، الحركة ${AR_NUM(i + 1)} من ${AR_NUM(l.length)}</h2><ol>${t.narr.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
-  <section class="sect" id="vsec" aria-labelledby="vh"><h2 id="vh">فيديوهات تعليمية من يوتيوب</h2><div id="vlist" class="vlist" aria-live="polite"><p class="note">جارٍ تحميل الفيديوهات…</p></div></section>
+  <section class="sect details" id="details" aria-label="تفاصيل الحركة"><div class="dhead"><span class="seal" aria-hidden="true">${esc(t.jp.charAt(0))}</span><div><h2>${esc(t.ar)}</h2><p class="dsub">${esc(t.jp)}</p></div></div>
+    <div class="chips"><span class="chip" style="--c:${belt.color}"><i></i>${belt.ar}</span><span class="chip">${KIND_AR[t.kind] || 'حركة'}</span><span class="chip">الحركة ${AR_NUM(i + 1)} من ${AR_NUM(l.length)}</span></div>
+    <ol class="steps" id="steps">${t.narr.map((x, n) => `<li data-k="${n}"><b>${AR_NUM(n + 1)}</b><span>${esc(x)}</span></li>`).join('')}</ol></section>
   <div class="nav">${prev ? `<button data-go="#/tech/${prev.id}">‹ ${esc(prev.ar.split(' — ')[0])}</button>` : '<span style="flex:1"></span>'}${next ? `<button data-go="#/tech/${next.id}">${esc(next.ar.split(' — ')[0])} ›</button>` : ''}</div></main>`;
   wire($app); window.scrollTo(0, 0);
   const host = $app.querySelector('#stage'); host.prepend(stage.canvas); stage.setTechnique(t); stage.resize(); applyTheme();
@@ -161,19 +164,10 @@ async function useVideo(t, from = 0, only = false) {
 }
 // a video that fails while the player is up is hidden and the next one is used automatically
 async function onVideoFailed(t, id) {
-  if (cur !== t) return; markBad(id); toast('هذا الفيديو غير متاح، تم استبداله تلقائيًا');
+  if (cur !== t) return; markBad(id); 
   const was = player.playing; player.stop(); player.restartState();
   await useVideo(t, 0); if (cur !== t) return; renderVideos(t);
   if (was) { startAmbient(); await player.play(); } syncBtn();
-}
-async function switchTo(t, id) {
-  const idx = usable().findIndex((r) => r.video_id === id); if (idx < 0) return;
-  audio.ensure(); player.stop(); player.restartState();
-  const ok = await useVideo(t, idx, true);
-  if (!ok && cur === t) { toast('هذا الفيديو غير متاح، تم إخفاؤه'); markBad(id); await useVideo(t, 0); }
-  if (cur !== t) return; renderVideos(t);
-  startAmbient(); await player.play(); syncBtn();
-  document.getElementById('ytbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function syncBtn() { const b = document.getElementById('pl'); if (!b) return; b.textContent = player.playing ? '❚❚' : '▶'; b.setAttribute('aria-label', player.playing ? 'إيقاف مؤقت' : 'تشغيل'); }
 function onPlayerState(s) {
@@ -196,24 +190,13 @@ function loop() {
 function paint(info) {
   const sp = document.getElementById('sp'); if (sp) { const x = info.speed ? `×${info.speed.toFixed(info.speed < 1 ? 2 : 1)}  ${info.passName}` : ''; if (sp.textContent !== x) sp.textContent = x; }
   const cap = document.getElementById('cap'); if (cap && cap.textContent !== info.text) cap.textContent = info.text;
+  const stp = document.getElementById('steps'); if (stp && stp.dataset.k !== String(info.pass)) { stp.dataset.k = info.pass; stp.querySelectorAll('li').forEach((li) => li.classList.toggle('on', +li.dataset.k === info.pass)); }
   const pg = document.getElementById('pg'); if (pg) pg.style.width = (100 * info.t / info.total) + '%';
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && player && player.playing) { player.pause(); syncBtn(); } });
 
-// ---- the stored list (server-curated top 5) ----
-function renderVideos(t) {
-  const list = document.getElementById('vlist'); if (!list || cur !== t) return;
-  const res = lastRes || { state: 'offline', rows: [] };
-  const MSG = {
-    unconfigured: 'مكتبة الفيديو غير مفعّلة بعد. تُعرض رسوم ثلاثية الأبعاد بدلًا منها.',
-    offline: 'تعذّر تحميل الفيديوهات. تحقق من الاتصال بالإنترنت. تُعرض رسوم ثلاثية الأبعاد بدلًا منها.',
-    empty: 'لا يتوفر فيديو تعليمي موثوق لهذه الحركة حاليًا، فتُعرض رسوم ثلاثية الأبعاد. تُحدَّث المكتبة تلقائيًا كل ٢٤ ساعة.',
-  };
-  const rows = usable();
-  if (!rows.length) { list.innerHTML = `<p class="note">${res.state === 'ok' ? MSG.empty : (MSG[res.state] || MSG.empty)}</p>${res.state === 'offline' ? '<button class="btn" id="vretry">إعادة المحاولة</button>' : ''}`; const rb = document.getElementById('vretry'); if (rb) rb.onclick = async () => { list.innerHTML = '<p class="note">جارٍ تحميل الفيديوهات…</p>'; lastRes = await fetchVideos(t.id); if (cur !== t) return; await useVideo(t, 0); renderVideos(t); }; return; }
-  list.innerHTML = rows.map((r) => `<button class="vcard${r.video_id === currentVid ? ' on' : ''}" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)} · ${fmtDur(r.duration_s)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
-  list.querySelectorAll('.vcard').forEach((b) => b.onclick = () => switchTo(t, b.dataset.v));
-}
+// the server-curated list is never shown: the app picks and plays the best video by itself
+function renderVideos() { }
 let toastT = 0;
 function toast(msg) { let d = document.getElementById('toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); } d.textContent = msg; d.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => d.classList.remove('on'), 3500); }
 window.JUDO_APP = { ybox: () => ybox, player: () => player, go, settings: () => settings, TECHS };

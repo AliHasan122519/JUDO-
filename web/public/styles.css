@@ -82,3 +82,48 @@ body.yt-full{overflow:hidden}
 .ytbox .ytframe{aspect-ratio:16/9;width:100%}
 .ytbox .ytframe iframe{width:100%;height:100%;display:block;border:0}
 body.real-video .legend{display:none}
+
+/* ================= creative identity: washi paper, sumi ink, vermilion seal, belt ribbons ================= */
+:root{--bg:#efe8d8;--card:#fbf7ec;--ink:#1d1a16;--mute:#6b6253;--line:#d8cdb2;--accent:#c4262e;--accent-ink:#fff;--chip:#e7ddc6;--gold:#b58a35;--shadow:0 1px 0 rgba(255,255,255,.7) inset,0 6px 18px rgba(60,40,10,.10)}
+:root[data-theme=dark]{--bg:#111215;--card:#1a1b20;--ink:#f1ece0;--mute:#a39b8b;--line:#2b2c33;--accent:#ff4d45;--accent-ink:#1a0807;--chip:#25262d;--gold:#d6a84e;--shadow:0 6px 20px rgba(0,0,0,.55)}
+body{background-image:radial-gradient(circle at 100% 0,rgba(196,38,46,.07),transparent 40%),repeating-radial-gradient(circle at 50% 120%,transparent 0 14px,rgba(120,90,40,.045) 14px 15px)}
+:root[data-theme=dark] body{background-image:radial-gradient(circle at 100% 0,rgba(255,77,69,.08),transparent 40%),repeating-radial-gradient(circle at 50% 120%,transparent 0 14px,rgba(255,255,255,.03) 14px 15px)}
+.bar h1{font-weight:900;letter-spacing:.2px}
+.ibtn{border-radius:50%;border:1.5px solid var(--line)}
+.hero{position:relative;overflow:hidden;padding:26px 22px 22px;border-radius:26px;background:linear-gradient(160deg,#17181c 0%,#241513 100%);color:#f6efe0;border:1px solid rgba(255,255,255,.08)}
+.hero .sun{position:absolute;inset-inline-end:-34px;top:-34px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e0443b,#a81b22 70%);box-shadow:0 0 60px rgba(224,68,59,.45)}
+.hero .kanji{position:absolute;inset-inline-end:14px;bottom:-26px;font-style:normal;font-size:7.4rem;font-weight:900;line-height:1;color:rgba(255,255,255,.07);letter-spacing:-6px}
+.hero b{position:relative;font-size:2.6rem;font-weight:900;letter-spacing:1px}.hero span{position:relative;display:block;max-width:80%;margin-top:6px;line-height:1.8}
+.belt{position:relative;border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.beltbar{width:100%;height:10px;position:absolute;inset:0 0 auto 0;border:0;border-radius:0}
+.belt:has(.beltbar){padding-top:22px}
+.belt .num{background:var(--accent);color:var(--accent-ink);border-radius:10px;transform:rotate(-6deg);font-size:1rem}
+.item{border-radius:14px;border:1px solid var(--line)}
+.num{border-radius:10px;background:var(--chip);font-weight:900}
+.item.done .num{background:var(--accent);color:var(--accent-ink)}
+.stage,.ytbox{border-radius:18px;border:1px solid rgba(0,0,0,.35)}
+.cap{font-size:1.25rem;font-weight:800}
+.ctl .play{background:radial-gradient(circle at 35% 30%,#e24a41,#b3202a);box-shadow:0 8px 22px rgba(196,38,46,.45),0 0 0 6px rgba(196,38,46,.14)}
+.prog{height:5px}.prog>i{background:linear-gradient(90deg,var(--accent),var(--gold))}
+.sect{border-radius:18px;border:1px solid var(--line)}
+/* details panel under the picture */
+.details{padding:16px}
+.dhead{display:flex;align-items:center;gap:14px}.dhead h2{margin:0;font-size:1.25rem;font-weight:900}.dsub{margin:2px 0 0;color:var(--mute);direction:ltr;text-align:start;font-weight:700;letter-spacing:.4px}
+.seal{flex:none;width:54px;height:54px;border-radius:12px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:900;font-size:1.7rem;transform:rotate(-5deg);box-shadow:inset 0 0 0 3px rgba(255,255,255,.28)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:.85rem;font-weight:700}
+.chip i{width:12px;height:12px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.35)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:14px;border:1px solid transparent;background:transparent;line-height:1.8;transition:background .25s,border-color .25s}
+.steps li b{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--chip);font-size:.9rem}
+.steps li.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));border-color:var(--accent)}.steps li.on b{background:var(--accent);color:var(--accent-ink)}
+/* the picture is cropped so YouTube's own title / channel / subscribe / logo / suggestion strips fall outside it */
+.ytbox.auto .ytclip{position:absolute;inset:0;overflow:hidden}
+.ytbox.auto .ytclip iframe,.ytbox.auto .ytclip #ytmount{position:absolute;width:136%;height:136%;left:-18%;top:-25%;right:auto;bottom:auto;max-width:none;border:0}
+.ytclip{position:absolute;inset:0;direction:ltr}.ytclip iframe,.ytclip #ytmount{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ytbox.auto .ytframe{position:relative;overflow:hidden}
+.ytcover{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#24201c,#0b0b0d);opacity:0;pointer-events:none;transition:opacity .35s}
+.ytcover.on{opacity:1}.ytcover span{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#e24a41,#a81b22);color:#fff;font-size:3rem;font-weight:900;box-shadow:0 0 40px rgba(224,68,59,.4)}
+.ytbar{z-index:4}
+
+.bar{background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
