@@ -1,0 +1,23 @@
+name: Build APK
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - name: Build web app
+        working-directory: web
+        run: npm ci && node build.mjs
+      - name: Assemble debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: judo-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }

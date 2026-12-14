@@ -11,3 +11,4 @@ android/local.properties
 *.log
 content/audio_raw/
 content/sfx_raw/
+dist/

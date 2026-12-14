@@ -187,7 +187,7 @@ export class Stage {
     c.yaw += dyaw * k; c.pitch += (tg.pitch - c.pitch) * k; c.dist += (tg.dist - c.dist) * k; c.fov += (tg.fov - c.fov) * k;
     const orbit = (opts.orbit || 0) * (opts.clock || 0);
     const yaw = THREE.MathUtils.degToRad(c.yaw + c.user.yaw + orbit), pitch = THREE.MathUtils.degToRad(Math.min(85, Math.max(2, c.pitch + c.user.pitch)));
-    const d = c.dist * c.user.zoom;
+    const asp = this.w / this.h; const d = c.dist * c.user.zoom * (asp < 1.3 ? 1.32 : 1);
     this.camera.fov = c.fov; this.camera.updateProjectionMatrix();
     this.camera.position.set(c.tx + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.12, c.ty + Math.sin(pitch) * d), c.tz + Math.cos(yaw) * Math.cos(pitch) * d);
     this.camera.lookAt(c.tx, c.ty, c.tz);

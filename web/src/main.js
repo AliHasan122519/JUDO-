@@ -117,6 +117,10 @@ function screenTech(t) {
   <div class="nav">${prev ? `<button data-go="#/tech/${prev.id}">‹ ${esc(prev.ar.split(' — ')[0])}</button>` : '<span style="flex:1"></span>'}${next ? `<button data-go="#/tech/${next.id}">${esc(next.ar.split(' — ')[0])} ›</button>` : ''}</div></main>`;
   wire($app); window.scrollTo(0, 0);
   const host = $app.querySelector('#stage'); host.prepend(stage.canvas); stage.setTechnique(t); stage.resize(); applyTheme();
+  player.video = null;
+  const vm = videoMap[t.id];
+  if (vm && vm.file) { const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.setAttribute('aria-hidden', 'true'); el.src = 'videos/' + vm.file; el.style.cssText = 'position:absolute;inset:0'; host.insertBefore(el, host.firstChild.nextSibling); stage.canvas.style.visibility = 'hidden'; player.video = { el, start: vm.start || 0, end: vm.end || 1e9 }; }
+  else stage.canvas.style.visibility = '';
   const $pl = $app.querySelector('#pl');
   $pl.onclick = () => { audio.ensure(); if (player.playing) player.pause(); else { startAmbient(); player.play(); } syncBtn(); };
   $app.querySelector('#rs').onclick = () => { audio.ensure(); player.stop(); prepare(true); };

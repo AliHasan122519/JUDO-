@@ -57,8 +57,8 @@ export class Player {
     const p = this.plan; this.audio.stopVoice(); this.tts && this.tts.stop();
     if (p.mode === 'audio' && p.buf) { this.audio.voiceT0 = this.audio.now() - from; this.audio.voiceSrc = this.audio.play(p.buf, { bus: 'voice', gain: 1 }); }
   }
-  pause() { this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
-  stop() { this.token = {}; this.playing = false; this.audio.stopVoice(); this.tts && this.tts.stop(); this.pass = -1; }
+  pause() { this.video && this.video.el.pause(); this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
+  stop() { this.video && this.video.el.pause(); this.token = {}; this.playing = false; this.audio.stopVoice(); this.tts && this.tts.stop(); this.pass = -1; }
   seekPass(k) {
     const p = this.plan; if (!p) return; this.pass = -1; this.landed = -1;
     this.audio.stopVoice(); this.tts && this.tts.stop();
@@ -96,7 +96,9 @@ export class Player {
     }
     this.tPrev = tAnim;
     const fx = { emphasis: outro ? 'all' : EMPH[k], markers: st.markers !== false && !outro, tAnim, orbit: 1, clock: 7 * Math.sin(t * 0.55) };
-    const labels = this.stage.frame(tAnim, Math.min(dt || 1 / 60, 0.05), fx);
+    let labels = [];
+    if (this.video) { const v = this.video; if (this.playing && v.el.currentTime >= v.end) v.el.pause(); }
+    else labels = this.stage.frame(tAnim, Math.min(dt || 1 / 60, 0.05), fx);
     const text = outro ? '' : p.texts[k];
     return { labels: st.labels === false ? [] : labels, pass: k, text, speed: outro ? 0 : ps.v, passName: outro ? '' : PASS_AR[k], t, total: p.total, tAnim };
   }
@@ -104,6 +106,7 @@ export class Player {
     const p = this.plan, st = p.st;
     if (!outro) this.stage.setCameraTarget(p.tech.cams[k]); else this.stage.setCameraTarget({ ...p.tech.cams[3], focus: 'pair', dist: p.tech.cams[3].dist * 1.05 });
     this.stage.cam.user.yaw = 0; this.stage.cam.user.pitch = 0; this.stage.cam.user.zoom = 1;
+    if (this.video && !outro) { const v = this.video; v.el.currentTime = v.start; v.el.playbackRate = [1.5, 0.75, 0.5, 0.25][k]; v.el.play().catch(() => { }); }
     if (!this.playing) return;
     if (st.fx && k > 0 && !outro) this.audio.whoosh();
     if (p.mode === 'tts' && !outro) this.tts && this.tts.speak(p.texts[k], k);
