@@ -24,6 +24,16 @@ export function makeYouTube(apiKey, fetchFn = fetch) {
       const j = await call('search', { part: 'snippet', type: 'video', q, maxResults: '25', videoEmbeddable: 'true', videoSyndicated: 'true', safeSearch: 'moderate', relevanceLanguage: lang, order: 'relevance' });
       return (j.items || []).map((i) => i.id?.videoId).filter(Boolean);
     },
+    // channel uploads (playlist UU...) cost 1 unit per 50 videos, far cheaper than search (100 units)
+    async playlist(playlistId, maxPages = 10) {
+      const out = []; let token = '';
+      for (let i = 0; i < maxPages; i++) {
+        const j = await call('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(token ? { pageToken: token } : {}) });
+        out.push(...(j.items || []).map((x) => x.contentDetails?.videoId).filter(Boolean));
+        token = j.nextPageToken || ''; if (!token) break;
+      }
+      return out;
+    },
     async videos(ids) {
       const out = [];
       for (let i = 0; i < ids.length; i += 50) {
@@ -66,9 +76,9 @@ const durationOf = iso8601ToSeconds;
  *  unitsUsedSince(iso) -> number ; lastValidatedAt() -> iso|null ; recordRun(fields)
  */
 export async function runSync({ repo, yt, now = new Date(), cfg = {}, log = () => {} }) {
-  const C = { ...DEFAULT_CFG, dailyBudget: 9000, searchCooldownDays: 7, maxRuntimeMs: 110000, validateEveryHours: 23, ...cfg };
+  const C = { ...DEFAULT_CFG, dailyBudget: 9000, searchCooldownDays: 7, maxRuntimeMs: 110000, validateEveryHours: 23, sweepCooldownDays: 14, sweepChannelsPerRun: 4, sweepPages: 10, ...cfg };
   const t0 = Date.now();
-  const stats = { searches: 0, lists: 0, units: 0, validated: 0, invalidated: 0, promoted: 0, discovered: 0, techniques_searched: 0, errors: [], status: 'ok' };
+  const stats = { searches: 0, lists: 0, units: 0, validated: 0, invalidated: 0, promoted: 0, discovered: 0, techniques_searched: 0, channels_swept: 0, errors: [], status: 'ok' };
   const spent = await repo.unitsUsedSince(new Date(now.getTime() - 24 * 3600e3).toISOString());
   let budget = C.dailyBudget - spent;
   const techniques = await repo.listTechniques();
@@ -114,8 +124,38 @@ export async function runSync({ repo, yt, now = new Date(), cfg = {}, log = () =
     };
     rerank();
 
-    // ---- 3. discovery for techniques that still lack videos (budget- and cooldown-limited) ----
     const activeCount = (id) => [...byKey.values()].filter((l) => l.technique_id === id && l.state === 'active').length;
+    // ---- 2b. channel sweep: trusted judo channels already found are scanned through their uploads list (1 unit / 50 videos) ----
+    const lacking = () => techniques.filter((t) => activeCount(t.id) < C.perTechnique);
+    if (repo.listSweeps && lacking().length) {
+      const sweeps = new Map((await repo.listSweeps()).map((x) => [x.channel_id, x.swept_at]));
+      const chCount = new Map();
+      for (const l of byKey.values()) if (l.state === 'active') { const c = (videoRows.get(l.video_id) || l.video || {}).channel_id || l.detail?.channel_id; if (c) chCount.set(c, (chCount.get(c) || 0) + 1); }
+      const chans = [...chCount.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
+        .filter((c) => /^UC[\w-]{22}$/.test(c) && !(sweeps.has(c) && now - new Date(sweeps.get(c)) < C.sweepCooldownDays * 86400e3)).slice(0, C.sweepChannelsPerRun);
+      const swept = [];
+      for (const ch of chans) {
+        if (timeUp() || budget < 120) { stats.status = 'partial'; break; }
+        const ids = await yt.playlist('UU' + ch.slice(2), C.sweepPages);
+        const callsP = Math.ceil(ids.length / 50) || 1; stats.lists += callsP; stats.units += callsP; budget -= callsP;
+        const known = new Set([...byKey.values()].map((l) => l.video_id));
+        const raws = await listCall(ids.filter((id) => !known.has(id)));
+        for (const raw of raws) {
+          for (const t of lacking()) {
+            const ev = evaluate(t, raw, C, rivals[t.id] || []);
+            if (ev.excluded) continue;
+            videoRows.set(raw.id, row(raw, now));
+            setLink({ technique_id: t.id, video_id: raw.id, state: 'candidate', reason: null, score: ev.score, rank: null, detail: { ...ev.detail, channel_id: raw.snippet?.channelId, via: 'channel' } });
+            stats.discovered++;
+          }
+        }
+        swept.push(ch); stats.channels_swept++;
+        rerank();
+      }
+      if (swept.length) await repo.markSwept(swept, now.toISOString());
+    }
+
+    // ---- 3. discovery for techniques that still lack videos (budget- and cooldown-limited) ----
     const cool = (t) => !t.last_searched_at || (now - new Date(t.last_searched_at)) >= C.searchCooldownDays * 86400e3 || touched.has(t.id);
     const todo = techniques.filter((t) => activeCount(t.id) < C.perTechnique && cool(t))
       .sort((a, b) => (a.last_searched_at ? 1 : 0) - (b.last_searched_at ? 1 : 0) || activeCount(a.id) - activeCount(b.id) || String(a.last_searched_at).localeCompare(String(b.last_searched_at)));

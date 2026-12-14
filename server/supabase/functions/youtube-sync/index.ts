@@ -22,6 +22,8 @@ const repo = {
   async purgeStaleVideos(iso: string) { must(await db.from('yt_videos').delete().lt('last_checked_at', iso).select('video_id')); },
   async unitsUsedSince(iso: string) { const d = must(await db.from('sync_runs').select('units').gte('finished_at', iso)); return d.reduce((a: number, r: any) => a + r.units, 0); },
   async lastValidatedAt() { const d = must(await db.from('sync_runs').select('finished_at').eq('validated_pass', true).order('finished_at', { ascending: false }).limit(1)); return d[0]?.finished_at ?? null; },
+  async listSweeps() { return must(await db.from('channel_sweeps').select('channel_id,swept_at')); },
+  async markSwept(ids: string[], iso: string) { must(await db.from('channel_sweeps').upsert(ids.map((c) => ({ channel_id: c, swept_at: iso })), { onConflict: 'channel_id' }).select('channel_id')); },
   async recordRun(f: Record<string, unknown>) { must(await db.from('sync_runs').insert(f).select('id')); await db.from('sync_runs').delete().lt('finished_at', new Date(Date.now() - 90 * 864e5).toISOString()); },
 };
 

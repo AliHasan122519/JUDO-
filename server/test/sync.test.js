@@ -55,7 +55,7 @@ test('pickTop caps per channel and picks N best', () => {
 
 // ---------- engine with in-memory repo + mocked YouTube ----------
 function memRepo(techniques) {
-  const s = { techniques: techniques.map((t) => ({ ...t, last_searched_at: null })), links: [], videos: new Map(), runs: [] };
+  const s = { techniques: techniques.map((t) => ({ ...t, last_searched_at: null })), links: [], videos: new Map(), runs: [], sweeps: [] };
   return { s,
     listTechniques: async () => s.techniques.map((t) => ({ ...t })),
     listLinks: async () => s.links.map((l) => ({ ...l })),
@@ -65,6 +65,7 @@ function memRepo(techniques) {
     purgeStaleVideos: async () => {},
     unitsUsedSince: async (iso) => s.runs.filter((r) => r.finished_at >= iso).reduce((a, r) => a + r.units, 0),
     lastValidatedAt: async () => (s.runs.filter((r) => r.validated_pass).map((r) => r.finished_at).sort().pop() || null),
+    listSweeps: async () => s.sweeps, markSwept: async (ids, iso) => ids.forEach((c) => s.sweeps.push({ channel_id: c, swept_at: iso })),
     recordRun: async (f) => s.runs.push(f) };
 }
 function mockYT(catalog, searches) {
@@ -149,4 +150,20 @@ test('escape / defence videos are never accepted as a lesson for the technique',
   assert.equal(evaluate(T.og, vid('a', 'How to escape O-goshi - Judo defense tutorial')).excluded, 'escape_or_defense');
   assert.equal(evaluate(T.og, vid('a', 'O-goshi tutorial for beginners')).excluded, null);
   assert.equal(evaluate(T.og, vid('a', 'الهروب من أوجوشي O-goshi tutorial')).excluded, 'escape_or_defense');
+});
+
+test('channel sweep: fills a technique from a trusted channel uploads list without any search', async () => {
+  const ch = 'UC' + 'a'.repeat(22);
+  const catalog = {}; const ogIds = [];
+  for (let i = 1; i <= 5; i++) { const id = 'og' + i; ogIds.push(id); catalog[id] = vid(id, `O-goshi tutorial ${i} judo technique`, { views: 90000 - i, ch }); }
+  const umId = 'um1'; catalog[umId] = vid(umId, 'Uchi mata tutorial judo technique for beginners', { views: 50000, ch });
+  const yt = mockYT(catalog, { 'O-goshi': ogIds });
+  let playlistCalls = 0; yt.playlist = async (pl) => { playlistCalls++; assert.equal(pl, 'UU' + 'a'.repeat(22)); return [umId]; };
+  const repo = memRepo([T.og, T.um]);
+  await runSync({ repo, yt, now: NOW }); // search finds the channel through o-goshi
+  const st = await runSync({ repo, yt, now: new Date(NOW.getTime() + 1800e3) }); // next tick sweeps it
+  assert.equal(st.channels_swept, 1); assert.equal(playlistCalls, 1);
+  assert.equal(active(repo, 'uchi-mata').length, 1, 'uchi-mata found through the channel sweep');
+  await runSync({ repo, yt, now: new Date(NOW.getTime() + 7200e3) });
+  assert.equal(playlistCalls, 1, 'same channel is not swept again inside the cooldown');
 });
