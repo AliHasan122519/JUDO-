@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
+    private lateinit var updater: Updater
 
     private inner class TtsBridge {
         @JavascriptInterface fun speak(text: String, rate: Float) {
@@ -86,6 +87,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        updater = Updater(this)
+        if (savedInstanceState == null) updater.check()   // new version published? -> ask and update from inside the app
     }
 
     override fun onInit(status: Int) {
@@ -96,6 +99,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
     override fun onPause() { web.onPause(); tts?.stop(); super.onPause() }
-    override fun onResume() { super.onResume(); web.onResume() }
+    override fun onResume() { super.onResume(); web.onResume(); if (::updater.isInitialized) { updater.onResume(); updater.checkIfStale() } }
     override fun onDestroy() { tts?.shutdown(); web.destroy(); super.onDestroy() }
 }

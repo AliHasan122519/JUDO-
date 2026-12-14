@@ -1,0 +1,12 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1",
+  "notes": [
+    "تحديث تلقائي من داخل التطبيق",
+    "سرعة الفيديو تلقائية بحسب الشرح",
+    "فيديوهات يوتيوب الرسمية بلا صوت"
+  ],
+  "apk": "https://raw.githubusercontent.com/AliHasan122519/JUDO-/HEAD/updates/Judo.apk",
+  "sha256": "2880d8bb052a2202380857f1e00de58a2217420982beb6ab009f79d035eccef7",
+  "size": 7063439
+}
