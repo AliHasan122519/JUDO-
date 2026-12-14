@@ -92,7 +92,6 @@ function screenSettings() {
   ${SW('fx', 'المؤثرات الصوتية', settings.fx)}
   ${SW('music', 'أجواء هادئة (آهات)', settings.music)}
   ${SW('markers', 'دوائر اليد (أحمر) والقدم (أصفر)', settings.markers)}
-  ${SW('labels', 'أسماء مواضع المسك', settings.labels)}
   ${SW('autoplay', 'تشغيل تلقائي عند فتح الحركة', settings.autoplay)}</div>
   <p class="note">الشرح المسجّل بصوت ElevenLabs متوفر لحركات محددة؛ بقية الحركات تُقرأ بصوت الجهاز العربي (تحتاج حزمة صوت عربية مثبتة في إعدادات النطق). الصيغة «مفصّل» متوفرة حاليًا للحزام الأبيض.</p>
   <p class="note">الخط: Cairo (رخصة OFL). الرسوم والمؤثرات مولّدة داخل التطبيق.</p></main>`;
@@ -108,10 +107,8 @@ function screenTech(t) {
   const l = byBelt(t.belt), i = l.indexOf(t), prev = l[i - 1], next = l[i + 1];
   const belt = BELTS.find((b) => b.id === t.belt);
   $app.innerHTML = `<main class="screen">${bar(esc(t.ar), '#/belt/' + t.belt)}
-  <div class="stage" id="stage"><div class="overlay" id="ov"></div>
-    <div class="badge"><span class="sp" id="sp" aria-hidden="true"></span></div>
-    <div class="dots" id="dots">${PASS_AR.map((p, k) => `<button class="dot" data-pass="${k}" aria-label="المرحلة ${AR_NUM(k + 1)}: ${p}">${p}</button>`).join('')}</div>
-    <div class="cheer" id="cheer" aria-hidden="true"></div><div class="loading" id="ld">جارٍ التحضير…</div></div>
+  <div class="stage" id="stage"><div class="loading" id="ld" role="status" aria-label="جارٍ التحضير"><span class="spin"></span></div></div>
+  <div class="stagebar"><span class="sp" id="sp" aria-hidden="true"></span><div class="dots" id="dots">${PASS_AR.map((p, k) => `<button class="dot" data-pass="${k}" aria-label="المرحلة ${AR_NUM(k + 1)}: ${p}">${p}</button>`).join('')}</div></div>
   <div class="prog" aria-hidden="true"><i id="pg"></i></div>
   <div class="cap" id="cap" aria-hidden="true"></div>
   <div class="legend" aria-hidden="true"><span><i style="border-color:var(--red)"></i>اليد</span><span><i style="border-color:var(--yellow)"></i>القدم</span></div>
@@ -146,13 +143,11 @@ async function prepare(play) {
 function syncBtn() { const b = document.getElementById('pl'); if (!b) return; b.textContent = player.playing ? '❚❚' : '▶'; b.setAttribute('aria-label', player.playing ? 'إيقاف مؤقت' : 'تشغيل'); }
 function onPlayerState(s) {
   syncBtn();
-  if (s === 'outro') { const c = document.getElementById('cheer'); if (c) { c.textContent = cur.kind === 'ground' ? 'أحسنت! تثبيت محكم' : (cur.kind === 'solo' ? 'ممتاز!' : 'إيبون!'); c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); } }
   if (s === 'done' && cur) {
     done.add(cur.id); save(); audio.ambient(false);
     if (settings.autoplay) { const l = byBelt(cur.belt); const nx = l[l.indexOf(cur) + 1]; if (nx) setTimeout(() => { if (cur && !player.playing) go('#/tech/' + nx.id); }, 700); }
   }
 }
-const lblPool = [];
 function loop() {
   cancelAnimationFrame(raf);
   const step = (now) => {
@@ -165,9 +160,6 @@ function loop() {
 }
 let lastPass = -2;
 function paint(info) {
-  const ov = document.getElementById('ov'); if (!ov) return;
-  while (lblPool.length < info.labels.length) { const d = document.createElement('div'); d.className = 'lbl'; lblPool.push(d); }
-  lblPool.forEach((d, k) => { const l = info.labels[k]; if (!l) { d.remove(); return; } if (!d.isConnected) ov.appendChild(d); d.style.left = l.x + 'px'; d.style.top = l.y + 'px'; d.style.setProperty('--c', l.color); if (d.textContent !== l.text) d.textContent = l.text; });
   const sp = document.getElementById('sp'); if (sp) sp.textContent = info.speed ? `×${info.speed.toFixed(info.speed < 1 ? 2 : 1)}  ${info.passName}` : '';
   const cap = document.getElementById('cap'); if (cap && cap.textContent !== info.text) cap.textContent = info.text;
   const pg = document.getElementById('pg'); if (pg) pg.style.width = (100 * info.t / info.total) + '%';
@@ -195,7 +187,7 @@ function renderVideos(t, res) {
   };
   const rows = (res.rows || []).filter((r) => notBad(r.video_id));
   if (!rows.length) { list.innerHTML = `<p class="note">${res.state === 'ok' ? MSG.empty : (MSG[res.state] || MSG.empty)}</p>${res.state === 'offline' ? '<button class="btn" id="vretry">إعادة المحاولة</button>' : ''}`; const rb = document.getElementById('vretry'); if (rb) rb.onclick = () => loadVideos(t); return; }
-  list.innerHTML = rows.map((r) => `<button class="vcard" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"><i>${fmtDur(r.duration_s)}</i></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
+  list.innerHTML = rows.map((r) => `<button class="vcard" data-v="${esc(r.video_id)}" aria-label="تشغيل: ${esc(r.title)}، ${esc(r.channel_title)}، ${fmtDur(r.duration_s)}"><span class="vthumb"><img src="${esc(r.thumbnail_url)}" alt="" loading="lazy"></span><span class="vmeta"><b>${esc(r.title)}</b><small>${esc(r.channel_title)} · ${fmtDur(r.duration_s)}</small></span></button>`).join('') + (res.stale ? '<p class="note">تُعرض آخر قائمة محفوظة (لا يوجد اتصال).</p>' : '');
   list.querySelectorAll('.vcard').forEach((b) => b.onclick = async () => {
     if (player && player.playing) { player.pause(); syncBtn(); } audio.ambient(false);
     list.querySelectorAll('.vcard').forEach((x) => x.classList.toggle('on', x === b));
