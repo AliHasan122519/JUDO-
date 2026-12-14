@@ -144,3 +144,9 @@ test('automatic cut: chapters in the description select the technique segment', 
   const r = evaluate(T.og, { ...vid('a', 'O-goshi tutorial for beginners'), snippet: { ...vid('a', 'O-goshi tutorial for beginners').snippet, description: desc } });
   assert.equal(r.excluded, null); assert.equal(r.detail.start_s, 130);
 });
+
+test('escape / defence videos are never accepted as a lesson for the technique', () => {
+  assert.equal(evaluate(T.og, vid('a', 'How to escape O-goshi - Judo defense tutorial')).excluded, 'escape_or_defense');
+  assert.equal(evaluate(T.og, vid('a', 'O-goshi tutorial for beginners')).excluded, null);
+  assert.equal(evaluate(T.og, vid('a', 'الهروب من أوجوشي O-goshi tutorial')).excluded, 'escape_or_defense');
+});

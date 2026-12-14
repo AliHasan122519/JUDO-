@@ -31,6 +31,8 @@ const TUTORIAL = ['tutorial', 'how to', 'technique', 'breakdown', 'lesson', 'exp
 const BEGINNER = ['beginner', 'beginners', 'basic', 'basics', 'fundamental', 'fundamentals', 'white belt', 'easy', 'simple', 'for kids', 'starter', '\u0645\u0628\u062a\u062f\u0626', '\u0645\u0628\u062a\u062f\u0626\u064a\u0646', '\u0627\u0633\u0627\u0633\u064a', '\u0627\u0633\u0627\u0633\u064a\u0627\u062a', '\u0644\u0644\u0645\u0628\u062a\u062f\u0626\u064a\u0646', '\u521d\u5fc3\u8005', '\u57fa\u672c', '\u5165\u9580'];
 const ADVANCED = ['advanced', 'high level', 'high-level', 'setup', 'set up', 'combination', 'counter', 'variation', 'masterclass', 'secrets'];
 const BAD = ['highlights', 'highlight', 'compilation', 'best ippon', 'ippon compilation', 'full match', 'final', 'grand slam', 'grand prix', 'olympic', 'olympics', 'world championship', 'championships', 'fight', 'ufc', 'mma', 'vs', 'reaction', 'react', 'prank', 'funny', 'fail', 'fails', 'knockout', 'ko', 'street', 'bjj', 'jiu jitsu', 'jiujitsu', 'sambo', 'live stream', 'podcast', 'interview', 'shorts', '\u062a\u0644\u062e\u064a\u0635', '\u0645\u0628\u0627\u0631\u0627\u0647', '\u0646\u0647\u0627\u0626\u064a', '\u0627\u0647\u062f\u0627\u0641'];
+// escape / defence videos show how to get OUT of a technique (e.g. "How to escape kesa gatame"): never a lesson for the technique itself
+const ESCAPE = ['escape', 'escapes', 'escaping', 'defense', 'defence', 'defend', 'defending', 'get out', 'survive', '\u0647\u0631\u0648\u0628', '\u0627\u0644\u0647\u0631\u0648\u0628', '\u062a\u062d\u0631\u0631', '\u0627\u0644\u062a\u062d\u0631\u0631', '\u062f\u0641\u0627\u0639'];
 const anyIn = (hay, list) => list.filter((w) => hasWord(hay, norm(w)));
 
 export function iso8601ToSeconds(d) {
@@ -89,6 +91,7 @@ export function evaluate(technique, raw, cfg = DEFAULT_CFG, rivals = []) {
   if (inTitle.length) name = 40 + Math.min(5, (inTitle.length - 1) * 2.5);
   else if (inDesc.length) name = 15;
   if (name === 0) return out('no_name_match');
+  if (anyIn(title, ESCAPE).length || /\u8131\u51fa|\u9003\u3052/.test(sn.title || '')) return out('escape_or_defense');
   detail.name = name;
   // a longer technique that contains this name (e.g. kesa-gatame vs kuzure-kesa-gatame) must not be mistaken for it
   let rivalHit = null;
