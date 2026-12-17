@@ -51,9 +51,26 @@ export class Player {
     if (!this.plan) return;
     this.audio.ensure(); this.audio.resume();
     if (this.clock >= this.plan.total - 0.05) this.restartState();
-    if (this.clock < 0.05) { this.pass = -1; this.startNarration(0); }
+    const fresh = this.clock < 0.05, tok = (this.playTok = {});
+    if (this.yt) {                      // the picture leads: the narration starts only once the video is really moving
+      this.ytSync(fresh); this.vStall = 0; this.stalled = false;
+      await this.ytWaitPlaying();
+      if (tok !== this.playTok) return;
+    }
+    if (fresh) { this.pass = -1; this.startNarration(0); }
     else if (this.plan.mode === 'tts' && this.pass >= 0 && this.pass < 4) this.tts && this.tts.speak(this.plan.texts[this.pass], this.pass);
-    this.playing = true; this.ytSync(this.clock < 0.05); this.onState && this.onState();
+    this.playing = true; this.onState && this.onState();
+  }
+  // waits (max 6 s) until YouTube reports PLAYING and the time really advances; re-issues play() when the picture stays on the first frame
+  async ytWaitPlaying() {
+    const y = this.yt; if (!y) return; const t0 = performance.now(); let lastPlay = t0, base = null;
+    while (performance.now() - t0 < 6000) {
+      const st = y.state(), tm = y.time();
+      if (st === 1) { if (base === null) base = tm; else if (tm - base > 0.2) return; }
+      else base = null;
+      if (performance.now() - lastPlay > 1200) { lastPlay = performance.now(); y.mute(); y.play(); }
+      await new Promise((r) => setTimeout(r, 120));
+    }
   }
   onTtsDone(k) { const p = this.plan; if (!p) return; this.ttsDone[k] = true; this.holdT = 0; if (this.playing && p.mode === 'tts' && this.pass === k && k < 4 && this.clock < p.passes[k].end - 0.05) this.clock = p.passes[k].end + 0.001; }
   restartState() { this.ttsDone = {}; this.holdT = 0; this.clock = 0; this.pass = -1; this.landed = -1; this.outroFired = false; this.ev = 0; this.cu = 0; this.ytOut = false; }
@@ -90,8 +107,8 @@ export class Player {
     const p = this.plan; this.audio.stopVoice(); this.tts && this.tts.stop();
     if (p.mode === 'audio' && p.buf) { this.audio.voiceT0 = this.audio.now() - from; this.audio.voiceSrc = this.audio.play(p.buf, { bus: 'voice', gain: 1 }); }
   }
-  pause() { if (this.yt) { this.yt.pause(); clearTimeout(this.cvT); this.cvT = setTimeout(() => this.yt && this.yt.cover(true), 900); }  this.video && this.video.el.pause(); this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
-  stop() { this.yt && this.yt.pause(); this.video && this.video.el.pause(); this.token = {}; this.playing = false; this.audio.stopVoice(); this.tts && this.tts.stop(); this.pass = -1; }
+  pause() { this.playTok = {}; if (this.yt) { this.yt.pause(); clearTimeout(this.cvT); this.cvT = setTimeout(() => this.yt && this.yt.cover(true), 900); }  this.video && this.video.el.pause(); this.playing = false; this.audio.pause(); this.tts && this.tts.stop(); this.onState && this.onState(); }
+  stop() { this.playTok = {}; this.yt && this.yt.pause(); this.video && this.video.el.pause(); this.token = {}; this.playing = false; this.audio.stopVoice(); this.tts && this.tts.stop(); this.pass = -1; }
   seekPass(k) {
     const p = this.plan; if (!p) return; this.pass = -1; this.landed = -1; this.ttsDone = {}; this.holdT = 0;
     this.audio.stopVoice(); this.tts && this.tts.stop();
@@ -106,7 +123,8 @@ export class Player {
   tick(dt, userT) {
     const p = this.plan; if (!p) return null;
     if (this.playing) {
-      if (p.mode === 'audio' && p.buf && this.audio.voiceSrc && !this.audio.paused) this.clock = Math.min(p.total, this.audio.now() - this.audio.voiceT0);
+      if (this.yt && this.ytStalled(dt)) { /* video is buffering / stuck: narration and clock wait for it */ }
+      else if (p.mode === 'audio' && p.buf && this.audio.voiceSrc && !this.audio.paused) this.clock = Math.min(p.total, this.audio.now() - this.audio.voiceT0);
       else {
         let nc = this.clock + dt;
         // device voice: a section is never cut off, the picture waits for the speech to finish (max 8 s)
@@ -116,6 +134,17 @@ export class Player {
       if (this.clock >= p.total - 0.01) { this.playing = false; this.finish(); }
     }
     return this.render(dt, userT);
+  }
+  // true while the real video is not moving (buffering, stuck, blocked autoplay): everything waits; play() is re-issued
+  ytStalled(dt) {
+    const y = this.yt; if (this.segHeld) return false;
+    const st = y.state();
+    if (st === 0) { this.segHeld = true; return false; }          // reached its natural end: hold the last frame
+    if (st === 1) { this.vStall = 0; if (this.stalled) { this.stalled = false; this.audio.resume(); } return false; }
+    this.vStall = (this.vStall || 0) + dt;
+    if (this.vStall > 0.5 && !this.stalled) { this.stalled = true; if (this.plan.mode === 'audio') this.audio.pause(); }
+    if (this.vStall > 1.5) { this.vStall = 0.6; y.mute(); y.play(); }
+    return this.stalled;
   }
   finish() { if (this.yt) { this.yt.pause(); clearTimeout(this.cvT); this.cvT = setTimeout(() => this.yt && this.yt.cover(true), 500); } this.onState && this.onState('done'); }
   render(dt, userT) {

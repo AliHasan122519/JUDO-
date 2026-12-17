@@ -28,7 +28,7 @@ export class YtBox {
   // opts: {start, end, muted, auto}: auto = remote-controlled by the app (no YouTube controls, silent, touches do not reach the iframe)
   open(videoId, opts = {}) {
     this.host.hidden = false; this.host.classList.toggle('auto', !!opts.auto); this.setMode(this.mode === 'mini' ? 'mini' : 'inline');
-    this.opts = opts; this.current = videoId; this.ready = false;
+    this.opts = opts; this.current = videoId; this.ready = false; this.state = -2;
     return new Promise(async (resolve) => {
       let YT; try { YT = await loadApi(); } catch (e) { this.cb.onError && this.cb.onError(videoId, 'offline'); return resolve(false); }
       let settled = false; const done = (ok, code) => { if (settled) return; settled = true; clearTimeout(tm); if (!ok) this.cb.onError && this.cb.onError(videoId, code); resolve(ok); };
@@ -45,7 +45,7 @@ export class YtBox {
           controls: opts.auto ? 0 : 1, disablekb: opts.auto ? 1 : 0, iv_load_policy: 3, cc_load_policy: 0, mute: opts.muted ? 1 : 0 },
         events: {
           onReady: (e) => { this.ready = true; if (opts.muted) e.target.mute(); if (!opts.auto) e.target.playVideo(); done(true); },
-          onStateChange: (e) => { if (e.data === 1) this.cb.onPlay && this.cb.onPlay(); if (e.data === 0) this.cb.onEnded && this.cb.onEnded(); },
+          onStateChange: (e) => { this.state = e.data; if (e.data === 1) this.cb.onPlay && this.cb.onPlay(); if (e.data === 0) this.cb.onEnded && this.cb.onEnded(); },
           onError: (e) => { if (!settled) done(false, e.data); else this.cb.onError && this.cb.onError(this.current, e.data); },
         },
       });
@@ -61,6 +61,7 @@ export class YtBox {
       time: () => { try { return ok() ? pl().getCurrentTime() : 0; } catch (e) { return 0; } },
       setRate: (r) => { try { if (!ok()) return 1; const av = pl().getAvailablePlaybackRates ? pl().getAvailablePlaybackRates() : []; const x = av && av.length ? av.reduce((b, v) => (Math.abs(v - r) < Math.abs(b - r) ? v : b), av[0]) : r; pl().setPlaybackRate(x); return x; } catch (e) { return 1; } },
       mute: () => { try { ok() && pl().mute(); } catch (e) { } },
+      state: () => (ok() ? this.state : -2),
       cover: (on) => this.cover(on),
       segment: () => ({ start: this.opts ? this.opts.start || 0 : 0, end: this.opts ? this.opts.end || 0 : 0 }),
     };

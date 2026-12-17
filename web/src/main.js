@@ -9,7 +9,7 @@ const $app = document.getElementById('app');
 const KEY = 'judo.settings', DONE = 'judo.done';
 const DEF = { theme: 'auto' };
 // Everything else is automatic (no user options): short Arabic narration, effects, calm ambience, hand/foot markers, autoplay.
-const FIXED = { narr: 'short', commentary: true, fx: true, music: true, markers: true, labels: false, autoplay: true, voice: true };
+const FIXED = { narr: 'short', commentary: false, fx: true, music: true, markers: true, labels: false, autoplay: true, voice: true };
 const load = (k, d) => { try { return Object.assign(Array.isArray(d) ? [] : {}, d, JSON.parse(localStorage.getItem(k) || 'null') || (Array.isArray(d) ? [] : {})); } catch (e) { return d; } };
 let settings = Object.assign(load(KEY, DEF), FIXED); let done = new Set(JSON.parse(localStorage.getItem(DONE) || '[]'));
 const save = () => { localStorage.setItem(KEY, JSON.stringify(settings)); localStorage.setItem(DONE, JSON.stringify([...done])); };
@@ -144,7 +144,8 @@ async function prepare(play) {
   if (play) { startAmbient(); await player.play(); }
   syncBtn();
 }
-const usable = () => ((lastRes && lastRes.rows) || []).filter((r) => notBad(r.video_id));
+// videos with an uploader-marked cut of this very move come first: only they show the move itself (not an intro or a talk) at a known time
+const usable = () => ((lastRes && lastRes.rows) || []).filter((r) => notBad(r.video_id)).map((r, i) => [r, i]).sort((a, b) => ((a[0].start_s != null ? 0 : 1) - (b[0].start_s != null ? 0 : 1)) || a[1] - b[1]).map((x) => x[0]);
 function showMode(video) {
   const st = document.getElementById('stage'), yb = document.getElementById('ytbox'); if (!st || !yb) return;
   st.hidden = !!video; yb.hidden = !video; document.body.classList.toggle('real-video', !!video);
@@ -174,7 +175,7 @@ function onPlayerState(s) {
   syncBtn();
   if (s === 'done' && cur) {
     done.add(cur.id); save(); audio.ambient(false);
-    if (settings.autoplay) { const l = byBelt(cur.belt); const nx = l[l.indexOf(cur) + 1]; if (nx) setTimeout(() => { if (cur && !player.playing) go('#/tech/' + nx.id); }, 700); }
+    // the app never jumps to the next move by itself
   }
 }
 function loop() {

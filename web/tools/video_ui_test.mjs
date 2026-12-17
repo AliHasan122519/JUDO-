@@ -13,7 +13,8 @@ window.YT={Player:function(id,o){var el=document.getElementById(id);var f=docume
  L.push(['create',cur,JSON.stringify(o.playerVars)]);
  this.cueVideoById=function(a){cur=a.videoId;L.push(['cue',cur,a.startSeconds]);if(fail(cur))setTimeout(function(){o.events.onError({data:150})},40)};
  this.loadVideoById=this.cueVideoById;
- this.playVideo=function(){L.push(['play'])};this.pauseVideo=function(){L.push(['pause'])};this.seekTo=function(t){window.__yt.t=t;L.push(['seek',t])};
+ var pl=false;setInterval(function(){if(pl)window.__yt.t+=0.1*window.__yt.rate},100);
+ this.playVideo=function(){L.push(['play']);if(window.__stuck)return;setTimeout(function(){pl=true;o.events.onStateChange({data:1})},60)};this.pauseVideo=function(){L.push(['pause']);pl=false;o.events.onStateChange({data:2})};this.seekTo=function(t){window.__yt.t=t;L.push(['seek',t])};
  this.getCurrentTime=function(){return window.__yt.t};this.mute=function(){L.push(['mute'])};
  this.getAvailablePlaybackRates=function(){return [0.25,0.5,0.75,1,1.25,1.5,2]};this.setPlaybackRate=function(r){window.__yt.rate=r;L.push(['rate',r])};
  this.destroy=function(){f.remove()};
@@ -22,9 +23,10 @@ setTimeout(function(){window.onYouTubeIframeAPIReady&&window.onYouTubeIframeAPIR
 
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const res = {};
-async function scenario(name, handler, fn, fail = []) {
+async function scenario(name, handler, fn, fail = [], init = null) {
   const ctx = await b.newContext({ viewport: { width: 400, height: 860 }, colorScheme: 'light' });
   await ctx.addInitScript((f) => { window.JUDO_LIBRARY = { url: 'https://lib.example.test', key: 'k' }; window.__fail = f; }, fail);
+  if (init) await ctx.addInitScript(init);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await ctx.route('https://lib.example.test/**', handler);
   await ctx.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ contentType: 'text/javascript', body: STUB }));
@@ -50,6 +52,13 @@ await scenario('auto', okH, async (p, r) => {
   await p.locator('.ytbar button[data-m=full]').click(); await p.waitForTimeout(300);
   r.full = await p.evaluate(() => ({ mode: document.getElementById('ytbox').dataset.mode, body: document.body.classList.contains('yt-full') }));
 });
+await scenario('stuck', okH, async (p, r) => {
+  // autoplay blocked on the first try: the app must retry play() and only then start the narration
+  r.calls = await p.evaluate(() => window.__yt.calls.filter((c) => c[0] === 'play').length);
+  r.playingAtStart = await p.evaluate(() => JUDO_APP.player().playing);
+  await p.waitForTimeout(3500);
+  r.playingLater = await p.evaluate(() => JUDO_APP.player().playing); r.clockLater = await p.evaluate(() => +JUDO_APP.player().clock.toFixed(1)); r.videoT = await p.evaluate(() => +window.__yt.t.toFixed(1));
+}, [], () => { window.__stuck = true; setTimeout(() => { window.__stuck = false; }, 2500); });
 await scenario('failover', okH, async (p, r) => { r.ui = await ui(p); r.created = await p.evaluate(() => window.__yt.calls.filter((c) => /^(create|cue)/.test(c[0])).map((c) => c.slice(0, 2).join(':'))); r.bad = await p.evaluate(() => localStorage.getItem('judo.vbad')); }, ['vid1']);
 await scenario('allfail', okH, async (p, r) => { r.ui = await ui(p); }, ['vid1', 'vid2', 'vid3']);
 await scenario('empty', (rt) => rt.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }), async (p, r) => { r.ui = await ui(p); });
